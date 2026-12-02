@@ -1,0 +1,11 @@
+# Bundle layer of `dsh-build-farm`: one Host/Client row. Installing the
+# package as a bundle mounts the tools and the floating monitor; the browser
+# half is discovered from package.json `dsh.client`.
+#
+# Optional config (all defaults are fine):
+#   apiBase: http://192.168.1.19:8090
+#   token:   overrides ~/.config/build-farm/config.json (the agent-pack file)
+#   pollMs:  3000
+- insert:
+    - id: build-farm
+      name: '@qzsy/dsh-build-farm'

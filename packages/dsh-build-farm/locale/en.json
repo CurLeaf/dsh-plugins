@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Build farm",
+    "description": "Submit, watch, and cancel tasks on the intranet build machine from a conversation, with a floating monitor for live progress and logs."
+  }
+}

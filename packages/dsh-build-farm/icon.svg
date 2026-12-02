@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="bf-cube" x1="9" y1="7" x2="27" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7B955"/>
+      <stop offset="1" stop-color="#E2762F"/>
+    </linearGradient>
+  </defs>
+  <rect width="36" height="36" rx="9" fill="#1B1D22"/>
+  <path d="M18 6.5 28.5 12.4v11.2L18 29.5 7.5 23.6V12.4L18 6.5Z" fill="url(#bf-cube)" fill-opacity="0.16" stroke="url(#bf-cube)" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M7.9 12.6 18 18.5l10.1-5.9M18 18.5v10.4" stroke="url(#bf-cube)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M18 14.2v3.1" stroke="#F7B955" stroke-width="1.6" stroke-linecap="round"/>
+</svg>
