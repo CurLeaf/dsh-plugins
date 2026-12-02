@@ -1,6 +1,6 @@
 {
   "name": "@qzsy/dsh-build-farm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Build-farm tools for DeepSeek Harness: submit, watch, tail logs and cancel tasks on the intranet build machine, plus a live build tab inside the task board's floating panel.",
   "type": "module",
   "main": "./lib/index.js",
