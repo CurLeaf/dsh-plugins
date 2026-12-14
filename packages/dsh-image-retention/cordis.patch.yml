@@ -1,0 +1,19 @@
+# Bundle layer of `@qzsy/dsh-image-retention`.
+#
+# The base profile mounts `@deepseek-ai/dsh-compaction-image-offload` to recover
+# *after* an image-capable route rejected a request (IMAGE_OFFLOAD_REQUIRED, or a
+# bare HTTP 413 from a body-limited gateway that never reaches the model). This
+# bundle replaces that executor with planning that runs *before* every request:
+# repeated images are offloaded once, superseded drafts keep only their newest
+# version, and the rest is trimmed oldest-first to the inline image budget.
+#
+# Both packages append the durable `image/offload` event, and a session message
+# projection type may be registered only once, so the base row is disabled here
+# and its projection is re-registered by this package.
+- id: image-offload
+  name: '@deepseek-ai/dsh-compaction-image-offload'
+  disabled: true
+
+- insert:
+    - id: image-retention
+      name: '@qzsy/dsh-image-retention'

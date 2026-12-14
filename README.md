@@ -16,6 +16,7 @@
 | `dsh-update-button` | 重启按钮右边的「⭡ 更新」：点击弹窗显示版本对比与阶段进度；查 npm 新版本 → 停服务 → 全局装新版本 → 回读版本校验 → 起服务 → HTTP 健康探测；失败自动回滚并给日志/重试。真正的执行者是 `systemd-run` 瞬态单元里的脚本，不在服务 cgroup 里 | 1 条 bundle |
 | `@qzsy/dsh-rewind` | Cursor 式逐轮回退：只写回这一轮被改过的文件（新建的删掉），预览可选、冲突跳过、可撤销；对话、标题、队列一行不动 | 1 条 bundle |
 | `@qzsy/dsh-artifact-index` | 会话图片产物的项目视图：回合结束时把新图硬链接进 `<项目>/.dsh/artifacts` 并维护 `index.json`，附 `/artifacts list\|backfill\|clear\|gc`，到阈值提醒清退；卸载与 gc 复用 DSH 的内容寻址对象库 | 1 条 bundle |
+| `@qzsy/dsh-image-retention` | 图片保留规划：每次请求前按文本感知预算去重、折叠被取代的草稿版本、按需卸载历史图，让「39 张图反复重发」不再把网关 6 MiB 请求体打爆 | 1 条 bundle |
 
 `@qzsy/dsh-git-panel` 的 Host 半只跑 git（一个鉴权路由），浏览器半只渲染，所以它和本机 Cursor 的 Git 面板可以对得上，而不需要把 Cursor 的任何东西搬进来。
 

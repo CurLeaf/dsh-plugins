@@ -1,0 +1,52 @@
+{
+  "name": "@qzsy/dsh-image-retention",
+  "version": "0.1.0",
+  "description": "Plan image retention before each model request: dedupe repeated reads, fold superseded draft versions, and keep the inline image payload under the route budget so history growth stops inflating every later request.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./planner": "./lib/planner.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT",
+  "author": "curleaf",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "image",
+    "compaction",
+    "image-offload",
+    "retention"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CurLeaf/dsh-plugins.git",
+    "directory": "packages/dsh-image-retention"
+  },
+  "homepage": "https://github.com/CurLeaf/dsh-plugins/tree/main/packages/dsh-image-retention#readme",
+  "bugs": {
+    "url": "https://github.com/CurLeaf/dsh-plugins/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
