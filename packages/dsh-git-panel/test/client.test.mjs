@@ -58,7 +58,9 @@ function stubReact() {
  * @returns {object} the plugin export, the tab-type definitions it registered,
  *   the Chat aside panel it registered, and the stubs it read them from.
  */
-function loadClient() {
+function loadClient(options = {}) {
+	/** Declared kind of the host's Chat aside; a stock host declares one occupant. */
+	const asideKind = options.asideKind ?? 'list'
 	const registered = []
 	/** Chat aside entries, recorded by the stub slot runtime. */
 	const sections = []
@@ -142,6 +144,7 @@ function loadClient() {
 			},
 		},
 		slots: {
+			specOf: (name) => ({ kind: name === 'conversation.chat.aside' ? asideKind : 'list' }),
 			inject: (_name, factory) => {
 				factory()
 			},
@@ -223,6 +226,13 @@ test('the header carries its own switch for the aside panel', () => {
 	assert.equal(button.props['aria-pressed'], true)
 	button.props.onClick()
 	assert.equal(plugin.__test.asideEnabled(), false, 'the switch hides the aside panel')
+})
+
+test('a host whose aside holds one occupant gets no panel and no switch', () => {
+	const { plugin, sections, utilities } = loadClient({ asideKind: 'single' })
+	assert.equal(plugin.name, 'git-panel', 'the plugin still applies')
+	assert.equal(sections.length, 0, 'no second occupant in a single slot')
+	assert.equal(utilities.length, 0, 'no switch without a panel to show')
 })
 
 test('the aside panel forwards file and diff navigation to the right Sidebar', () => {

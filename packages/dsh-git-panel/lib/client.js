@@ -130,6 +130,19 @@ window.__ModuleLoader__.load({
 		/** The visible chord label. */
 		const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl'
 
+		/**
+		 * Whether the host's Chat aside takes a list of occupants.
+		 *
+		 * A host that still declares one occupant already holds it, and a second
+		 * registration there fails the plugin; such a host gets neither the panel
+		 * nor its switch.
+		 * @param {object} ctx - client plugin context.
+		 * @returns {boolean} whether a second panel can register.
+		 */
+		function asideTakesList(ctx) {
+			return ctx.slots?.specOf?.('conversation.chat.aside')?.kind === 'list'
+		}
+
 		/* ------------------------------------------------------------------ */
 		/* Chat aside panel preference                                        */
 		/* ------------------------------------------------------------------ */
@@ -4886,7 +4899,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 			 */
 			ctx.effect(
 				() =>
-					ctx.slots.inject('conversation.chat.aside', () =>
+					ctx.slots.inject('conversation.chat.aside', () => {
+						if (!asideTakesList(ctx)) return
 						ctx.slots.register(
 							{
 								name: 'conversation.chat.aside',
@@ -4895,9 +4909,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 								locale: NS,
 							},
 							GitPanelAside,
-				GitPanelToggle,
-						),
-					),
+						)
+					}),
 				'git-panel: chat aside panel',
 			)
 
@@ -4908,7 +4921,9 @@ body:not([data-ds-dark-theme]) .gp-root{
 			 */
 			ctx.effect(
 				() =>
-					ctx.slots.inject('conversation.session.header.utilities', () =>
+					ctx.slots.inject('conversation.session.header.utilities', () => {
+						// Without the aside panel a switch would have nothing to show.
+						if (!asideTakesList(ctx)) return
 						ctx.slots.register(
 							{
 								name: 'conversation.session.header.utilities',
@@ -4917,8 +4932,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 								locale: NS,
 							},
 							GitPanelToggle,
-						),
-					),
+						)
+					}),
 				'git-panel: header utility',
 			)
 		}
