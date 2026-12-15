@@ -55,26 +55,42 @@ function stubReact() {
 
 /**
  * Load the client bundle through a stub module loader.
- * @returns {{plugin: object, registered: object[]}} the plugin export and the
- *   tab-type definitions it registered.
+ * @returns {object} the plugin export, the tab-type definitions it registered,
+ *   the Session panel section it registered, and the stubs it read them from.
  */
 function loadClient() {
 	const registered = []
+	/** Session panel sections, recorded by the stub slot runtime. */
+	const sections = []
+	/** The browser preference store the section switch writes to. */
+	const storage = new Map()
+	/** Sidebar navigations the section's tab adapter forwards. */
+	const sidebarCalls = []
 	let plugin
-	const context = {
-		window: {
-			__ModuleLoader__: {
-				load: (entry) => {
-					assert.equal(entry.id, MANIFEST.name, 'the client module id must equal the package name')
-					plugin = entry.factory((name) => {
-						if (name === 'react') return stubReact()
-						throw new Error(`unexpected require: ${name}`)
-					})
-				},
+	const window = {
+		__ModuleLoader__: {
+			load: (entry) => {
+				assert.equal(entry.id, MANIFEST.name, 'the client module id must equal the package name')
+				plugin = entry.factory((name) => {
+					if (name === 'react') return stubReact()
+					throw new Error(`unexpected require: ${name}`)
+				})
 			},
-			addEventListener: () => {},
-			removeEventListener: () => {},
 		},
+		localStorage: {
+			getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+			setItem: (key, value) => {
+				storage.set(key, String(value))
+			},
+			removeItem: (key) => {
+				storage.delete(key)
+			},
+		},
+		addEventListener: () => {},
+		removeEventListener: () => {},
+	}
+	const context = {
+		window,
 		document: {
 			baseURI: 'http://127.0.0.1:8710/',
 			visibilityState: 'visible',
@@ -124,18 +140,30 @@ function loadClient() {
 			inject: (_name, factory) => {
 				factory()
 			},
-			register: (options) => options,
+			register: (options, component) => {
+				if (options.name === 'conversation.session.panel.section') sections.push({ ...options, component })
+				return options
+			},
 		},
-		get: (name) => (name === 'contextMenus' ? { register: (input) => { menus.push(input); return () => {} } } : undefined),
+		get: (name) => {
+			if (name === 'contextMenus') return { register: (input) => { menus.push(input); return () => {} } }
+			if (name === 'sidebarRight') {
+				return {
+					openTab: (kind, options) => sidebarCalls.push(['openTab', kind, options]),
+					openResource: (address, options) => sidebarCalls.push(['openResource', address, options]),
+				}
+			}
+			return undefined
+		},
 	}
 	plugin.apply(ctx)
-	return { plugin, registered, effects, menus }
+	return { plugin, registered, effects, menus, sections, storage, sidebarCalls, ctx }
 }
 
 test('the client half injects the services it uses', () => {
 	const { plugin } = loadClient()
 	assert.equal(plugin.name, 'git-panel')
-	for (const service of ['slots', 'locale', 'sidebarRightTabs']) {
+	for (const service of ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight']) {
 		assert.ok(plugin.inject.includes(service), `missing inject: ${service}`)
 	}
 })
@@ -163,6 +191,103 @@ test('apply is idempotent per effect and returns no throwing registration', () =
 	const { effects } = loadClient()
 	assert.ok(effects.length >= 4)
 	for (const value of effects) assert.ok(value === undefined || typeof value === 'function')
+})
+
+test('the panel also registers as a Session panel section', () => {
+	const { plugin, sections } = loadClient()
+	assert.equal(sections.length, 1, 'one section, however many panels mount')
+	const [section] = sections
+	assert.equal(section.name, 'conversation.session.panel.section')
+	assert.equal(section.id, 'git-panel')
+	// Order 50 lands between the skin sections (10–40) and forge's change
+	// requests (100), which is where the work tree belongs.
+	assert.equal(section.order, 50)
+	assert.equal(typeof section.label, 'function')
+	assert.equal(section.label(), 'panel.section')
+	assert.equal(section.locale, 'gitPanel')
+	assert.equal(typeof section.component, 'function')
+	assert.equal(plugin.__test.messages.zh['panel.toggle'], '在会话面板显示')
+	assert.equal(plugin.__test.messages.en['panel.toggle'], 'Show in Session panel')
+})
+
+test('the section forwards file and diff navigation to the right Sidebar', () => {
+	const { plugin, sidebarCalls, ctx } = loadClient()
+	const { GitPanelSection } = plugin.__test
+	const section = GitPanelSection({ t: (key) => key, sessionId: 'session-1' })
+	assert.equal(section.type, 'div')
+	assert.equal(section.props['data-git-panel-section'], '')
+	const useTabInfo = section.children[0].props.useTabInfo
+	assert.equal(typeof useTabInfo, 'function', 'the panel reads its tab through the adapter')
+
+	const tabInfo = useTabInfo()
+	tabInfo.tab.actions.openTab('git-diff', { params: { path: 'a.js' } })
+	tabInfo.tab.actions.openResource('dsh-resource://file/session/session-1/a.js', {})
+	assert.deepEqual(plain(sidebarCalls), [
+		['openTab', 'git-diff', { params: { path: 'a.js' } }],
+		['openResource', 'dsh-resource://file/session/session-1/a.js', {}],
+	])
+
+	// A build without the Sidebar service still renders the panel; it just has
+	// no tab to open into.
+	ctx.get = undefined
+	assert.deepEqual(plain(useTabInfo()), { tab: {} })
+})
+
+test('the section switch is a browser preference, on by default', () => {
+	const { plugin, storage } = loadClient()
+	const { sectionEnabled, setSectionEnabled, GitPanelSection } = plugin.__test
+	assert.equal(sectionEnabled(), true, 'the section is on by default')
+	assert.equal(GitPanelSection({ t: (key) => key }).type, 'div', 'the section renders the panel')
+
+	setSectionEnabled(false)
+	assert.equal(sectionEnabled(), false)
+	assert.equal(storage.get('dsh-git-panel:sessionPanel'), 'off')
+	assert.equal(GitPanelSection({ t: (key) => key }), null, 'a hidden section renders nothing')
+
+	setSectionEnabled(true)
+	assert.equal(sectionEnabled(), true)
+	assert.equal(storage.get('dsh-git-panel:sessionPanel'), 'on')
+})
+
+test('two mounts of one Session resolve their own context menu actions', () => {
+	const { plugin } = loadClient()
+	const { attachPanelRuntime, changeMenuActions } = plugin.__test
+	const calls = []
+	const runtime = (tag) => ({
+		t: (key) => key,
+		run: () => {},
+		openDiff: (entry, group) => calls.push([tag, 'diff', entry.path, group]),
+		openFile: () => {},
+		quoteConflict: () => {},
+		confirmDiscard: () => {},
+		copyPath: () => {},
+	})
+	const first = { current: runtime('tab') }
+	const second = { current: runtime('section') }
+	const releaseFirst = attachPanelRuntime('session-1', 11, first)
+	const releaseSecond = attachPanelRuntime('session-1', 22, second)
+	/** The open-changes action a target naming one mount resolves. */
+	const changes = (value) => changeMenuActions(value).find((action) => action.id === 'changes')
+
+	changes({ sessionId: 'session-1', panel: 11, path: 'a.js', code: 'M', group: 'worktree' }).run()
+	changes({ sessionId: 'session-1', panel: 22, path: 'b.js', code: 'M', group: 'worktree' }).run()
+	assert.deepEqual(plain(calls), [['tab', 'diff', 'a.js', 'worktree'], ['section', 'diff', 'b.js', 'worktree']])
+
+	// Releasing one mount leaves the other's menu working; a target naming the
+	// released mount has no actions, and one that names no mount falls back to
+	// the newest live mount.
+	releaseSecond()
+	assert.ok(changes({ sessionId: 'session-1', panel: 11, path: 'a.js', code: 'M', group: 'worktree' }) !== undefined)
+	assert.deepEqual(plain(changeMenuActions({ sessionId: 'session-1', panel: 22, path: 'a.js', code: 'M', group: 'worktree' })), [])
+	changes({ sessionId: 'session-1', path: 'a.js', code: 'M', group: 'worktree' }).run()
+	assert.deepEqual(plain(calls), [
+		['tab', 'diff', 'a.js', 'worktree'],
+		['section', 'diff', 'b.js', 'worktree'],
+		['tab', 'diff', 'a.js', 'worktree'],
+	])
+
+	releaseFirst()
+	assert.deepEqual(plain(changeMenuActions({ sessionId: 'session-1', panel: 11, path: 'a.js', code: 'M', group: 'worktree' })), [])
 })
 
 test('the change rows register one contribution in their own target family', () => {
@@ -211,7 +336,7 @@ test('a section header carries the verbs of the list below it, in Cursor order',
 
 test('menu actions call the panel that is on screen', () => {
 	const { plugin } = loadClient()
-	const { changeMenuActions, panelRuntimes } = plugin.__test
+	const { attachPanelRuntime, changeMenuActions } = plugin.__test
 	const calls = []
 	const panel = {
 		t: (key) => key,
@@ -222,7 +347,7 @@ test('menu actions call the panel that is on screen', () => {
 		confirmDiscard: (entry, group) => calls.push(['confirmDiscard', entry.path, group]),
 		copyPath: (path) => calls.push(['copyPath', path]),
 	}
-	panelRuntimes.set('session-1', { current: panel })
+	const release = attachPanelRuntime('session-1', 31, { current: panel })
 	try {
 		const actions = changeMenuActions({ sessionId: 'session-1', path: 'src/app.ts', code: ' M', group: 'worktree' })
 		assert.deepEqual(plain(actions.map((action) => action.id)), ['changes', 'file', 'stage', 'discard', 'copyPath'])
@@ -238,10 +363,10 @@ test('menu actions call the panel that is on screen', () => {
 		])
 
 		// A row whose panel unmounted yields no actions, not a dead menu.
-		panelRuntimes.delete('session-1')
+		release()
 		assert.deepEqual(plain(changeMenuActions({ sessionId: 'session-1', path: 'src/app.ts', group: 'worktree' })), [])
 	} finally {
-		panelRuntimes.delete('session-1')
+		release()
 	}
 })
 
@@ -262,6 +387,7 @@ test('a row composes the context-menu trigger with its own Enter', () => {
 		busy: false,
 		t: (key) => key,
 		sessionId: 'session-1',
+		panelId: 42,
 		useContextMenu,
 		onOpenDiff: (entry, group) => opened.push(`diff:${entry.path}:${group}`),
 		onOpenFile: (entry) => opened.push(`file:${entry.path}`),
@@ -274,7 +400,7 @@ test('a row composes the context-menu trigger with its own Enter', () => {
 	assert.equal(typeof row.props.onContextMenu, 'function')
 	assert.deepEqual(JSON.parse(JSON.stringify(targets[0])), {
 		kind: CHANGE_TARGET,
-		value: { sessionId: 'session-1', path: 'src/app.ts', code: ' M', group: 'worktree' },
+		value: { sessionId: 'session-1', panel: 42, path: 'src/app.ts', code: ' M', group: 'worktree' },
 	})
 	row.props.onClick()
 	row.props.onKeyDown({ key: 'Enter', preventDefault: () => {} })

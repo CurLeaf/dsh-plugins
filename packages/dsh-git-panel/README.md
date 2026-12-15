@@ -25,12 +25,29 @@
 
 所有丢弃、撤销提交都要点一次确认才执行——不会一点就掉改动。「丢弃」的确认是面板底部的一次性浮层（不随列表滚走，Esc 或点空白处取消）；确认后真的执行：已跟踪文件回到 HEAD，未跟踪与「已暂存的新文件」连内容一起删掉，列表随即刷新。
 
+## 会话面板分区
+
+同一个面板还以**分区**的形式落在 DSH 会话面板的中间：宿主槽位 `conversation.session.panel.section`，
+`id` 是 `git-panel`，`order` 是 50——排在皮肤自己的分区（10–40）之后、Forge 的变更请求分区（100）
+之前，分区标题走本包的 `panel.section` 文案（中文「Git」）。分区内容就是右侧栏那个 Git 面板：提交框、
+CHANGES 分组与分支图都由同一份代码渲染；点行打开的改动预览仍落在右侧栏的标签页。
+
+- **顺序与折叠由宿主保存**：读者拖动后的分区顺序存在 `localStorage` 的 `dsh.sessionPanel.sectionOrder`，
+  本插件不另存一份。
+- **开关**：提交框右侧的 `⋯` 菜单里有一项「在会话面板显示」，开启时带勾选。开关写进 `localStorage`
+  的 `dsh-git-panel:sessionPanel`（`'off'` 隐藏，其余值显示，默认显示），右侧栏的 Git 标签页不受影响；
+  在分区里关掉后，从右侧栏 Git 标签页的同一个 `⋯` 菜单改回来。
+- **打开落点不变**：分区不是标签页，面板从 `sidebarRight` 服务拿到 `openTab` / `openResource`，
+  所以改动预览与文件打开的结果和右侧栏一致；宿主没有这个服务时面板照常渲染，只是点行不打开任何东西。
+- **外观归主题**：插件这一侧只输出一个不带内联样式的 `data-git-panel-section` 容器；
+  主题 `dsh-claude-style` 给这个分区套一张卡片并给出确定高度。
+
 ## 结构
 
 ```
 lib/index.js             Host 半：一个鉴权路由 POST /api/git-panel
 lib/client.js            浏览器半：两个标签页类型 + 面板与预览页 + 内嵌文件图标
-                          + 改动行的行内动作与共享上下文菜单贡献
+                          + 改动行的行内动作与共享上下文菜单贡献 + 会话面板分区
 scripts/build-file-icons.mjs  重新生成 lib/client.js 里的文件图标表
 test/                    host 侧真仓库行为测试 + client 侧注册契约测试
 THIRD_PARTY_NOTICES.md   Material Icon Theme 的 MIT 授权文本
@@ -96,8 +113,8 @@ node --test test/*.test.mjs
   status → stage → unstage → discard、提交（含 smart commit）→ graph → commitDetail、diff 三种范围、
   分支列表与切换、undoCommit 退回归暂存区、stash 往返、非仓库目录答 `repo:false`、路由注册与错误信封。
 - `test/client.test.mjs`：用桩 loader 跑真实 `lib/client.js`，断言两个标签页类型的 id/kind/优先级/引导卡片、
-  效果注册数量、改动行的行内动作顺序与上下文菜单计划（含「面板不在了就没有动作」）、菜单贡献的目标家族与
-  图标座位，以及纯函数（diff 解析、泳道布局、文件地址、占位符）。
+  效果注册数量、会话面板分区的注册选项与开关偏好、改动行的行内动作顺序与上下文菜单计划（含「面板不在了就没有动作」）、
+  菜单贡献的目标家族与图标座位，以及纯函数（diff 解析、泳道布局、文件地址、占位符）。
 
 ## 已知边界
 
@@ -107,6 +124,8 @@ node --test test/*.test.mjs
 - 提交图按 `--date-order` 取最近 60 条，节点动画与悬停统计不做。
 - 上下文菜单依赖宿主的 `contextMenus` 服务；更老的 DSH 没有这个服务时行仍然可点、行内动作仍在，
   只是右键不弹菜单（不退回自绘菜单）。
+- 会话面板分区依赖宿主的 `conversation.session.panel.section` 槽位；没有这个槽位的 DSH 版本上不会出现分区，
+  右侧栏的 Git 标签页照旧。
 - 菜单里没有 Cursor 的「添加到 .gitignore」「在文件管理器中显示」：前者要新增一条写 `.gitignore` 的
   Host 动作，后者在 Web 端没有对应能力。
 - `network`（抓取/拉取/推送）依赖本机 git 的凭据配置；没有可用凭据时把 git 的 stderr 原样报出来。

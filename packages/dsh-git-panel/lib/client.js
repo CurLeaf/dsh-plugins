@@ -135,6 +135,64 @@ window.__ModuleLoader__.load({
 		const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl'
 
 		/* ------------------------------------------------------------------ */
+		/* Session panel section preference                                   */
+		/* ------------------------------------------------------------------ */
+
+		/**
+		 * Whether the panel also shows as a section of the Session panel.
+		 *
+		 * The Sidebar tab and the section are the same panel mounted twice, so
+		 * the switch is a browser preference: `off` hides the section and
+		 * leaves the tab alone.
+		 */
+		const SECTION_PREF_KEY = 'dsh-git-panel:sessionPanel'
+		/** Mounted panels waiting for the preference to change. */
+		const sectionListeners = new Set()
+
+		/** @returns {boolean} whether the Session panel section is on. */
+		function sectionEnabled() {
+			try {
+				return window.localStorage?.getItem(SECTION_PREF_KEY) !== 'off'
+			} catch {
+				// A storage that refuses reads (private mode) leaves the section on.
+				return true
+			}
+		}
+
+		/**
+		 * Turn the Session panel section on or off and tell every mounted panel.
+		 * @param {boolean} on - the new preference.
+		 */
+		function setSectionEnabled(on) {
+			try {
+				window.localStorage?.setItem(SECTION_PREF_KEY, on === true ? 'on' : 'off')
+			} catch {
+				// The live panel still flips; only the next reload forgets it.
+			}
+			for (const listener of sectionListeners) listener()
+		}
+
+		/**
+		 * Re-render when the preference changes.
+		 *
+		 * `useSyncExternalStore` is the shorter spelling, but the panel's own
+		 * tests render through a stub React without that hook; `useState` plus a
+		 * subscription keeps that harness working.
+		 * @returns {boolean} whether the section is on.
+		 */
+		function useSectionEnabled() {
+			const [enabled, setEnabled] = useState(sectionEnabled)
+			useEffect(() => {
+				const listener = () => setEnabled(sectionEnabled())
+				sectionListeners.add(listener)
+				return () => {
+					sectionListeners.delete(listener)
+				}
+			}, [])
+			return enabled
+		}
+
+		/* ------------------------------------------------------------------ */
 		/* Copy                                                               */
 		/* ------------------------------------------------------------------ */
 
@@ -142,6 +200,8 @@ window.__ModuleLoader__.load({
 			'type.label': 'Git',
 			'guide.title': 'Git',
 			'guide.description': '改动 · 提交 · 分支图',
+			'panel.section': 'Git',
+			'panel.toggle': '在会话面板显示',
 			'diff.type.label': '改动预览',
 			'diff.title': '改动',
 			'diff.title.path': '{path} · 改动',
@@ -283,6 +343,8 @@ window.__ModuleLoader__.load({
 			'type.label': 'Git',
 			'guide.title': 'Git',
 			'guide.description': 'Changes · commit · graph',
+			'panel.section': 'Git',
+			'panel.toggle': 'Show in Session panel',
 			'diff.type.label': 'Change preview',
 			'diff.title': 'Changes',
 			'diff.title.path': '{path} · changes',
@@ -716,7 +778,9 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-input-ai:disabled{opacity:.32;cursor:default}
 .gp-input-ai svg{width:14px;height:14px;flex:none}
 .gp-actions{display:flex;align-items:center;gap:6px}
-.gp-actions .gp-primary{width:100%}
+/* The primary action shares the row with the panel's overflow menu. */
+.gp-actions .gp-primary{flex:1;min-width:0}
+.gp-actions .gp-menu-trigger{flex:none;width:28px;height:28px;border:.5px solid var(--gp-hairline);border-radius:6px;color:var(--gp-label-2)}
 .gp-primary-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* --- branch chip + popover menu ------------------------------------------- */
@@ -2104,6 +2168,14 @@ body:not([data-ds-dark-theme]) .gp-root{
 				h('path', { d: 'M12 17h.01' }),
 			)
 		const ChatIcon = () => lucide(16, h('path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }))
+		/** The panel's overflow menu, Lucide ellipsis. */
+		const MoreIcon = () =>
+			lucide(
+				16,
+				h('circle', { cx: 12, cy: 12, r: 1 }),
+				h('circle', { cx: 19, cy: 12, r: 1 }),
+				h('circle', { cx: 5, cy: 12, r: 1 }),
+			)
 		const SparkleIcon = () =>
 			lucide(
 				16,
@@ -2521,16 +2593,42 @@ body:not([data-ds-dark-theme]) .gp-root{
 		}
 
 		/**
-		 * The mounted panel that owns one Session's actions.
+		 * The mounted panels that own one Session's actions.
 		 *
 		 * The context menu is contributed once, at plugin scope, but its actions
-		 * are the panel's own closures (`run`, `openDiff`, …). The panel publishes
-		 * the latest set here on every render and the contribution resolves
-		 * against it when the gesture happens, so the menu can never act on a row
-		 * that has since been replaced.
-		 * @type {Map<string, { current: object | undefined }>}
+		 * are each panel's own closures (`run`, `openDiff`, …). A Session can show
+		 * the panel twice at once — the right Sidebar tab and the Session panel
+		 * section — so every mount publishes under its own id and a menu target
+		 * names the mount whose row was pressed. The last live mount answers a
+		 * target that names none.
+		 * @type {Map<string, { id: number, ref: { current: object | undefined } }[]>}
 		 */
 		const panelRuntimes = new Map()
+
+		/** Monotonic id of one mounted panel, taken once per mount. */
+		let panelInstanceSeq = 0
+
+		/**
+		 * Publish one mounted panel's action set under its own id.
+		 * @param {string} sessionId - Session the panel shows.
+		 * @param {number} id - the mount's id.
+		 * @param {{ current: object | undefined }} ref - the mount's live action set.
+		 * @returns {Function} the release that removes only this mount.
+		 */
+		function attachPanelRuntime(sessionId, id, ref) {
+			let entries = panelRuntimes.get(sessionId)
+			if (entries === undefined) {
+				entries = []
+				panelRuntimes.set(sessionId, entries)
+			}
+			const entry = { id, ref }
+			entries.push(entry)
+			return () => {
+				const index = entries.indexOf(entry)
+				if (index !== -1) entries.splice(index, 1)
+				if (entries.length === 0) panelRuntimes.delete(sessionId)
+			}
+		}
 
 		/**
 		 * One group of rows (staged / unstaged / untracked / conflicts).
@@ -2541,7 +2639,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 		 * @param {object} props - row data, the panel's actions and the menu trigger.
 		 * @returns {object} the row.
 		 */
-		function ChangeRow({ entry, group, busy, t, sessionId, useContextMenu, onOpenDiff, onOpenFile, onStage, onUnstage, onDiscard, onQuote }) {
+		function ChangeRow({ entry, group, busy, t, sessionId, panelId, useContextMenu, onOpenDiff, onOpenFile, onStage, onUnstage, onDiscard, onQuote }) {
 			const { dir, name } = splitPath(entry.path)
 			const image = previewsAsImage(entry, group)
 			const select = () => (image ? onOpenFile(entry) : onOpenDiff(entry, group))
@@ -2561,7 +2659,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 			const trigger =
 				bindings === undefined || typeof bindings.getTriggerProps !== 'function'
 					? { tabIndex: 0, onKeyDown }
-					: bindings.getTriggerProps({ kind: CHANGE_TARGET, value: { sessionId, path: entry.path, code: entry.code, group } }, { onKeyDown })
+					: bindings.getTriggerProps({ kind: CHANGE_TARGET, value: { sessionId, panel: panelId, path: entry.path, code: entry.code, group } }, { onKeyDown })
 			/**
 			 * One inline action, in the order the plan puts it.
 			 * @param {string} action - action id from `rowActionPlan`.
@@ -2610,17 +2708,23 @@ body:not([data-ds-dark-theme]) .gp-root{
 		}
 
 		/**
-		 * One row's context menu, resolved against the panel that is on screen.
+		 * One row's context menu, resolved against the mount whose row was pressed.
 		 *
 		 * The plan decides which actions exist and in what order; the runtime
-		 * supplies the callbacks. A row whose panel unmounted between the gesture
-		 * and the resolution yields no actions rather than a menu that cannot act.
-		 * @param {object} value - captured target: `{ sessionId, path, code, group }`.
+		 * supplies the callbacks. A target that names a mount which unmounted
+		 * between the gesture and the resolution yields no actions rather than a
+		 * menu that cannot act.
+		 * @param {object} value - captured target: `{ sessionId, panel, path, code, group }`.
 		 * @returns {object[]} menu actions.
 		 */
 		function changeMenuActions(value) {
-			const runtime = typeof value?.sessionId === 'string' ? panelRuntimes.get(value.sessionId) : undefined
-			const panel = runtime?.current
+			const entries = typeof value?.sessionId === 'string' ? panelRuntimes.get(value.sessionId) : undefined
+			const target = entries === undefined
+				? undefined
+				: typeof value.panel === 'number'
+					? entries.find((item) => item.id === value.panel)
+					: entries[entries.length - 1]
+			const panel = target?.ref.current
 			if (panel === undefined || panel === null) return []
 			const group = typeof value.group === 'string' && value.group !== '' ? value.group : 'worktree'
 			const path = typeof value.path === 'string' ? value.path : ''
@@ -2748,17 +2852,20 @@ body:not([data-ds-dark-theme]) .gp-root{
 		/* Changes                                                             */
 		/* ------------------------------------------------------------------ */
 
-		/** The commit box: message, primary action and its smaller options. */
 		/**
-		 * The commit box: message field, the full-width Commit button and its menu.
+		 * The commit box: message field, the Commit button and the panel's menu.
 		 *
 		 * The placeholder names the branch the commit will land on, and the button
-		 * keeps its disabled look while there is nothing to commit.
+		 * keeps its disabled look while there is nothing to commit. The menu beside
+		 * it carries the panel's own switches, which read in the panel they act on.
 		 * @param {object} props - slot props.
 		 * @returns {object} the box.
 		 */
 		function CommitBox({ t, status, busy, onCommit }) {
 			const [message, setMessage] = useState('')
+			const [menuOpen, setMenuOpen] = useState(false)
+			const menuRef = useRef(null)
+			const sectionOn = useSectionEnabled()
 			const counts = status?.counts ?? {}
 			const staged = counts.staged ?? 0
 			const changed = staged + (counts.changes ?? 0) + (counts.untracked ?? 0) + (counts.conflicts ?? 0)
@@ -2790,6 +2897,22 @@ body:not([data-ds-dark-theme]) .gp-root{
 
 			const placeholder = fill(t('commit.placeholder'), { mod: MOD_LABEL, branch })
 
+			useEffect(() => {
+				if (!menuOpen) return undefined
+				const onDown = (event) => {
+					if (menuRef.current !== null && !menuRef.current.contains(event.target)) setMenuOpen(false)
+				}
+				const onKey = (event) => {
+					if (event.key === 'Escape') setMenuOpen(false)
+				}
+				document.addEventListener('mousedown', onDown)
+				document.addEventListener('keydown', onKey)
+				return () => {
+					document.removeEventListener('mousedown', onDown)
+					document.removeEventListener('keydown', onKey)
+				}
+			}, [menuOpen])
+
 			return h(
 				'div',
 				{ className: 'gp-compose' },
@@ -2820,6 +2943,42 @@ body:not([data-ds-dark-theme]) .gp-root{
 						{ type: 'button', className: 'gp-primary', title: t('commit.sync'), disabled: busy || idle || blocked, onClick: () => submit() },
 						busy ? h('span', { className: 'gp-spinner' }) : h(CheckIcon, null),
 						h('span', { className: 'gp-primary-label' }, merging ? t('commit.continue') : t('commit.button')),
+					),
+					h(
+						'div',
+						{ className: 'gp-menu-wrap', ref: menuRef },
+						h(
+							'button',
+							{
+								type: 'button',
+								className: 'gp-btn gp-menu-trigger',
+								title: t('panel.toggle'),
+								'aria-haspopup': 'menu',
+								'aria-expanded': menuOpen === true,
+								onClick: () => setMenuOpen((value) => !value),
+							},
+							h(MoreIcon, null),
+						),
+						menuOpen
+							? h(
+									'div',
+									{ className: 'gp-menu', role: 'menu' },
+									h(
+										'button',
+										{
+											type: 'button',
+											role: 'menuitemcheckbox',
+											'aria-checked': sectionOn === true,
+											onClick: () => {
+												setSectionEnabled(sectionOn !== true)
+												setMenuOpen(false)
+											},
+										},
+										h('span', null, t('panel.toggle')),
+										sectionOn === true ? h('span', { className: 'gp-menu-check' }, h(CheckIcon, null)) : null,
+									),
+								)
+							: null,
 					),
 				),
 			)
@@ -3136,6 +3295,47 @@ body:not([data-ds-dark-theme]) .gp-root{
 				return h('div', { className: 'gp-root' }, h('div', { className: 'gp-note' }, t('empty.noSession')))
 			}
 			return h(GitPanelView, props)
+		}
+
+		/**
+		 * Gives the panel a tab face inside the Session panel.
+		 *
+		 * A section is not a tab, so there is no tab record to read the actions
+		 * from: opening a diff or a file forwards to the right Sidebar service,
+		 * which is where this product keeps tabs. A build without that service
+		 * answers with a tab that has no actions, and the panel keeps its rows
+		 * clickable but stops opening anything.
+		 * @returns {Function} the panel's `useTabInfo` prop.
+		 */
+		function useSectionTabInfo() {
+			return useCallback(() => {
+				const sidebar = pluginCtx?.get?.('sidebarRight')
+				if (sidebar === undefined) return { tab: {} }
+				return {
+					tab: {
+						actions: {
+							openTab: (kind, options) => sidebar.openTab(kind, options),
+							openResource: (address, options) => sidebar.openResource(address, options),
+						},
+					},
+				}
+			}, [])
+		}
+
+		/**
+		 * The panel as a section of the Session panel.
+		 *
+		 * A section whose body renders nothing is hidden by the host, title
+		 * included, so the preference takes the whole section out of the panel
+		 * while the registration stays in place for the next time it is turned on.
+		 * @param {object} props - session-scoped section props.
+		 * @returns {object | null} the section, or null while it is off.
+		 */
+		function GitPanelSection(props) {
+			const enabled = useSectionEnabled()
+			const useTabInfo = useSectionTabInfo()
+			if (!enabled) return null
+			return h('div', { 'data-git-panel-section': '' }, h(GitPanelView, { ...props, useTabInfo }))
 		}
 
 		/**
@@ -3490,6 +3690,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 			 * re-registering on every render, and the cleanup removes only this
 			 * panel's entry.
 			 */
+			const [panelId] = useState(() => (panelInstanceSeq += 1))
 			const runtimeRef = useRef(undefined)
 			runtimeRef.current = {
 				t,
@@ -3515,11 +3716,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 			}
 			useEffect(() => {
 				if (typeof sessionId !== 'string' || sessionId === '') return undefined
-				panelRuntimes.set(sessionId, runtimeRef)
-				return () => {
-					if (panelRuntimes.get(sessionId) === runtimeRef) panelRuntimes.delete(sessionId)
-				}
-			}, [sessionId])
+				return attachPanelRuntime(sessionId, panelId, runtimeRef)
+			}, [sessionId, panelId])
 
 			/** Send the whole working tree to the conversation for review. */
 			const findIssues = useCallback(() => {
@@ -3666,6 +3864,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 											busy,
 											t,
 											sessionId,
+											panelId,
 											useContextMenu: props.useContextMenu,
 											onOpenDiff: openDiff,
 											onOpenFile: openFile,
@@ -4669,6 +4868,29 @@ body:not([data-ds-dark-theme]) .gp-root{
 					),
 				'git-panel: diff title',
 			)
+
+			/*
+			 * The same panel in the middle of the Session panel. Order 50 sits
+			 * after the skin's sections (10–40) and before the forge change
+			 * requests (100): the work tree belongs with the environment rows,
+			 * ahead of anything that came in from a remote.
+			 */
+			ctx.effect(
+				() =>
+					ctx.slots.inject('conversation.session.panel.section', () =>
+						ctx.slots.register(
+							{
+								name: 'conversation.session.panel.section',
+								id: 'git-panel',
+								order: 50,
+								label: () => t('panel.section'),
+								locale: NS,
+							},
+							GitPanelSection,
+						),
+					),
+				'git-panel: session panel section',
+			)
 		}
 
 		/* @file-icons:start — generated by scripts/build-file-icons.mjs from
@@ -5059,7 +5281,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 
 		return {
 			name: 'git-panel',
-			inject: ['slots', 'locale', 'sidebarRightTabs'],
+			inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight'],
 			apply,
 			// Exposed for the package's own tests; not part of any slot contract.
 			__test: {
@@ -5101,6 +5323,10 @@ body:not([data-ds-dark-theme]) .gp-root{
 				splitPath,
 				fileAddress,
 				GitPanelBody,
+				GitPanelSection,
+				attachPanelRuntime,
+				sectionEnabled,
+				setSectionEnabled,
 				DiffSkeleton,
 				DiffBody,
 			},
