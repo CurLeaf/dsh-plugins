@@ -135,41 +135,42 @@ window.__ModuleLoader__.load({
 		const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl'
 
 		/* ------------------------------------------------------------------ */
-		/* Session panel section preference                                   */
+		/* Chat aside panel preference                                        */
 		/* ------------------------------------------------------------------ */
 
 		/**
-		 * Whether the panel also shows as a section of the Session panel.
+		 * Whether the panel also shows as a second occupant of the Chat View's
+		 * aside list, beside the Session panel.
 		 *
-		 * The Sidebar tab and the section are the same panel mounted twice, so
-		 * the switch is a browser preference: `off` hides the section and
+		 * The Sidebar tab and the aside panel are the same panel mounted twice,
+		 * so the switch is a browser preference: `off` hides the aside panel and
 		 * leaves the tab alone.
 		 */
-		const SECTION_PREF_KEY = 'dsh-git-panel:sessionPanel'
+		const ASIDE_PREF_KEY = 'dsh-git-panel:aside'
 		/** Mounted panels waiting for the preference to change. */
-		const sectionListeners = new Set()
+		const asideListeners = new Set()
 
-		/** @returns {boolean} whether the Session panel section is on. */
-		function sectionEnabled() {
+		/** @returns {boolean} whether the aside panel is on. */
+		function asideEnabled() {
 			try {
-				return window.localStorage?.getItem(SECTION_PREF_KEY) !== 'off'
+				return window.localStorage?.getItem(ASIDE_PREF_KEY) !== 'off'
 			} catch {
-				// A storage that refuses reads (private mode) leaves the section on.
+				// A storage that refuses reads (private mode) leaves the panel on.
 				return true
 			}
 		}
 
 		/**
-		 * Turn the Session panel section on or off and tell every mounted panel.
+		 * Turn the aside panel on or off and tell every mounted panel.
 		 * @param {boolean} on - the new preference.
 		 */
-		function setSectionEnabled(on) {
+		function setAsideEnabled(on) {
 			try {
-				window.localStorage?.setItem(SECTION_PREF_KEY, on === true ? 'on' : 'off')
+				window.localStorage?.setItem(ASIDE_PREF_KEY, on === true ? 'on' : 'off')
 			} catch {
 				// The live panel still flips; only the next reload forgets it.
 			}
-			for (const listener of sectionListeners) listener()
+			for (const listener of asideListeners) listener()
 		}
 
 		/**
@@ -178,15 +179,15 @@ window.__ModuleLoader__.load({
 		 * `useSyncExternalStore` is the shorter spelling, but the panel's own
 		 * tests render through a stub React without that hook; `useState` plus a
 		 * subscription keeps that harness working.
-		 * @returns {boolean} whether the section is on.
+		 * @returns {boolean} whether the aside panel is on.
 		 */
-		function useSectionEnabled() {
-			const [enabled, setEnabled] = useState(sectionEnabled)
+		function useAsideEnabled() {
+			const [enabled, setEnabled] = useState(asideEnabled)
 			useEffect(() => {
-				const listener = () => setEnabled(sectionEnabled())
-				sectionListeners.add(listener)
+				const listener = () => setEnabled(asideEnabled())
+				asideListeners.add(listener)
 				return () => {
-					sectionListeners.delete(listener)
+					asideListeners.delete(listener)
 				}
 			}, [])
 			return enabled
@@ -200,8 +201,7 @@ window.__ModuleLoader__.load({
 			'type.label': 'Git',
 			'guide.title': 'Git',
 			'guide.description': '改动 · 提交 · 分支图',
-			'panel.section': 'Git',
-			'panel.toggle': '在会话面板显示',
+			'panel.toggle': '显示 Git 面板',
 			'diff.type.label': '改动预览',
 			'diff.title': '改动',
 			'diff.title.path': '{path} · 改动',
@@ -343,8 +343,7 @@ window.__ModuleLoader__.load({
 			'type.label': 'Git',
 			'guide.title': 'Git',
 			'guide.description': 'Changes · commit · graph',
-			'panel.section': 'Git',
-			'panel.toggle': 'Show in Session panel',
+			'panel.toggle': 'Show Git panel',
 			'diff.type.label': 'Change preview',
 			'diff.title': 'Changes',
 			'diff.title.path': '{path} · changes',
@@ -2865,7 +2864,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 			const [message, setMessage] = useState('')
 			const [menuOpen, setMenuOpen] = useState(false)
 			const menuRef = useRef(null)
-			const sectionOn = useSectionEnabled()
+			const asideOn = useAsideEnabled()
 			const counts = status?.counts ?? {}
 			const staged = counts.staged ?? 0
 			const changed = staged + (counts.changes ?? 0) + (counts.untracked ?? 0) + (counts.conflicts ?? 0)
@@ -2968,14 +2967,14 @@ body:not([data-ds-dark-theme]) .gp-root{
 										{
 											type: 'button',
 											role: 'menuitemcheckbox',
-											'aria-checked': sectionOn === true,
+											'aria-checked': asideOn === true,
 											onClick: () => {
-												setSectionEnabled(sectionOn !== true)
+												setAsideEnabled(asideOn !== true)
 												setMenuOpen(false)
 											},
 										},
 										h('span', null, t('panel.toggle')),
-										sectionOn === true ? h('span', { className: 'gp-menu-check' }, h(CheckIcon, null)) : null,
+										asideOn === true ? h('span', { className: 'gp-menu-check' }, h(CheckIcon, null)) : null,
 									),
 								)
 							: null,
@@ -3298,16 +3297,16 @@ body:not([data-ds-dark-theme]) .gp-root{
 		}
 
 		/**
-		 * Gives the panel a tab face inside the Session panel.
+		 * Gives the panel a tab face in the Chat View's aside list.
 		 *
-		 * A section is not a tab, so there is no tab record to read the actions
-		 * from: opening a diff or a file forwards to the right Sidebar service,
-		 * which is where this product keeps tabs. A build without that service
-		 * answers with a tab that has no actions, and the panel keeps its rows
-		 * clickable but stops opening anything.
+		 * An aside occupant is not a tab, so there is no tab record to read the
+		 * actions from: opening a diff or a file forwards to the right Sidebar
+		 * service, which is where this product keeps tabs. A build without that
+		 * service answers with a tab that has no actions, and the panel keeps its
+		 * rows clickable but stops opening anything.
 		 * @returns {Function} the panel's `useTabInfo` prop.
 		 */
-		function useSectionTabInfo() {
+		function useAsideTabInfo() {
 			return useCallback(() => {
 				const sidebar = pluginCtx?.get?.('sidebarRight')
 				if (sidebar === undefined) return { tab: {} }
@@ -3323,19 +3322,108 @@ body:not([data-ds-dark-theme]) .gp-root{
 		}
 
 		/**
-		 * The panel as a section of the Session panel.
+		 * Whether the host's session panel currently stands in the Chat aside.
 		 *
-		 * A section whose body renders nothing is hidden by the host, title
-		 * included, so the preference takes the whole section out of the panel
-		 * while the registration stays in place for the next time it is turned on.
-		 * @param {object} props - session-scoped section props.
-		 * @returns {object | null} the section, or null while it is off.
+		 * The aside panel takes its place beside that panel while it shows and
+		 * the end edge while it does not. The host panel is a DOM sibling, so a
+		 * watch on the aside layer keeps this answer current; the watch reads the
+		 * layer only and batch-checks once per frame, because the layer also
+		 * churns with the panel's own sections.
+		 * @returns {boolean} whether the session panel shows.
 		 */
-		function GitPanelSection(props) {
-			const enabled = useSectionEnabled()
-			const useTabInfo = useSectionTabInfo()
+		function useSessionPanelShown() {
+			const read = (layer) => layer !== null && layer.querySelector('[data-session-panel]') !== null
+			const [shown, setShown] = useState(() => read(document.querySelector('[data-chat-aside]')))
+			useEffect(() => {
+				const layer = document.querySelector('[data-chat-aside]')
+				// The panel tests have no MutationObserver; a static answer is
+				// enough there and the live page always has one.
+				if (layer === null || typeof MutationObserver !== 'function') return undefined
+				let frame = 0
+				const sync = () => {
+					frame = 0
+					setShown(read(layer))
+				}
+				const schedule = () => {
+					if (frame !== 0) return
+					frame = requestAnimationFrame(sync)
+				}
+				const observer = new MutationObserver(schedule)
+				observer.observe(layer, { childList: true, subtree: true })
+				return () => {
+					observer.disconnect()
+					if (frame !== 0) cancelAnimationFrame(frame)
+				}
+			}, [])
+			return shown
+		}
+
+		/**
+		 * Mark the body while the aside panel shows, and whether it shows beside
+		 * the session panel.
+		 *
+		 * The theme reads the marks to place the column and to widen the Chat
+		 * View's end reserve; the marks are removed with the panel.
+		 * @param {boolean} on - whether the panel shows.
+		 * @param {boolean} beside - whether the session panel also shows.
+		 */
+		function useAsideMark(on, beside) {
+			useEffect(() => {
+				if (!on) return undefined
+				document.body.setAttribute('data-git-panel-open', '')
+				return () => {
+					document.body.removeAttribute('data-git-panel-open')
+				}
+			}, [on])
+			useEffect(() => {
+				if (!on || !beside) return undefined
+				document.body.setAttribute('data-git-panel-beside', '')
+				return () => {
+					document.body.removeAttribute('data-git-panel-beside')
+				}
+			}, [on, beside])
+		}
+
+		/**
+		 * The panel as a second occupant of the Chat View's aside list.
+		 *
+		 * The host's aside slot is a list after the local host patch, so this
+		 * entry stands beside the session panel while that panel shows and takes
+		 * the end edge while it does not. The preference hides it outright; the
+		 * registration stays in place for the next time it is on.
+		 * @param {object} props - session-scoped aside props.
+		 * @returns {object | null} the panel, or null while it is off.
+		 */
+		function GitPanelAside(props) {
+			const enabled = useAsideEnabled()
+			const beside = useSessionPanelShown()
+			const useTabInfo = useAsideTabInfo()
+			useAsideMark(enabled, beside)
 			if (!enabled) return null
-			return h('div', { 'data-git-panel-section': '' }, h(GitPanelView, { ...props, useTabInfo }))
+			return h('div', { 'data-git-panel-aside': '' }, h(GitPanelView, { ...props, useTabInfo }))
+		}
+
+		/**
+		 * The header switch of the aside panel: one plate beside the session
+		 * panel's own switch, pressed while this panel shows.
+		 * @param {object} props - session-scoped utility props.
+		 * @returns {object} the button.
+		 */
+		function GitPanelToggle(props) {
+			const enabled = useAsideEnabled()
+			const t = props.t ?? ((key) => key)
+			return h(
+				'button',
+				{
+					type: 'button',
+					'data-git-panel-toggle': '',
+					'aria-pressed': enabled === true,
+					'aria-label': t('panel.toggle'),
+					title: t('panel.toggle'),
+					onClick: () => setAsideEnabled(enabled !== true),
+				},
+				h(BranchIcon, { size: 16 }),
+			)
 		}
 
 		/**
@@ -4870,26 +4958,47 @@ body:not([data-ds-dark-theme]) .gp-root{
 			)
 
 			/*
-			 * The same panel in the middle of the Session panel. Order 50 sits
-			 * after the skin's sections (10–40) and before the forge change
-			 * requests (100): the work tree belongs with the environment rows,
-			 * ahead of anything that came in from a remote.
+			 * The same panel beside the session panel: the Chat View's aside
+			 * list, second occupant after the session panel (order -10). The
+			 * host patch turns that slot into a list; a stock host has no
+			 * second occupant and the registration waits for the declaration.
 			 */
 			ctx.effect(
 				() =>
-					ctx.slots.inject('conversation.session.panel.section', () =>
+					ctx.slots.inject('conversation.chat.aside', () =>
 						ctx.slots.register(
 							{
-								name: 'conversation.session.panel.section',
+								name: 'conversation.chat.aside',
 								id: 'git-panel',
 								order: 50,
-								label: () => t('panel.section'),
 								locale: NS,
 							},
-							GitPanelSection,
+							GitPanelAside,
+				GitPanelToggle,
 						),
 					),
-				'git-panel: session panel section',
+				'git-panel: chat aside panel',
+			)
+
+			/*
+			 * The panel's own switch in the header, right of the session panel's
+			 * switch (order -10). Pressing it shows or hides the aside panel
+			 * without touching the session panel.
+			 */
+			ctx.effect(
+				() =>
+					ctx.slots.inject('conversation.session.header.utilities', () =>
+						ctx.slots.register(
+							{
+								name: 'conversation.session.header.utilities',
+								id: 'git-panel',
+								order: -9,
+								locale: NS,
+							},
+							GitPanelToggle,
+						),
+					),
+				'git-panel: header utility',
 			)
 		}
 
@@ -5323,10 +5432,11 @@ body:not([data-ds-dark-theme]) .gp-root{
 				splitPath,
 				fileAddress,
 				GitPanelBody,
-				GitPanelSection,
+				GitPanelAside,
+				GitPanelToggle,
 				attachPanelRuntime,
-				sectionEnabled,
-				setSectionEnabled,
+				asideEnabled,
+				setAsideEnabled,
 				DiffSkeleton,
 				DiffBody,
 			},

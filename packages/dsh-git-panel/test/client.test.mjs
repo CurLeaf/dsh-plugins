@@ -56,12 +56,14 @@ function stubReact() {
 /**
  * Load the client bundle through a stub module loader.
  * @returns {object} the plugin export, the tab-type definitions it registered,
- *   the Session panel section it registered, and the stubs it read them from.
+ *   the Chat aside panel it registered, and the stubs it read them from.
  */
 function loadClient() {
 	const registered = []
-	/** Session panel sections, recorded by the stub slot runtime. */
+	/** Chat aside entries, recorded by the stub slot runtime. */
 	const sections = []
+	/** Header utilities, recorded by the stub slot runtime. */
+	const utilities = []
 	/** The browser preference store the section switch writes to. */
 	const storage = new Map()
 	/** Sidebar navigations the section's tab adapter forwards. */
@@ -94,7 +96,10 @@ function loadClient() {
 		document: {
 			baseURI: 'http://127.0.0.1:8710/',
 			visibilityState: 'visible',
-			querySelector: () => null,
+			querySelector: (selector) => {
+				if (selector !== '[data-chat-aside]') return null
+				return { querySelector: (inner) => (inner === '[data-session-panel]' ? { id: 'session-panel' } : null) }
+			},
 			createElement: () => ({ dataset: {}, textContent: '', remove: () => {} }),
 			head: { appendChild: () => {} },
 			addEventListener: () => {},
@@ -141,7 +146,8 @@ function loadClient() {
 				factory()
 			},
 			register: (options, component) => {
-				if (options.name === 'conversation.session.panel.section') sections.push({ ...options, component })
+				if (options.name === 'conversation.chat.aside') sections.push({ ...options, component })
+				if (options.name === 'conversation.session.header.utilities') utilities.push({ ...options, component })
 				return options
 			},
 		},
@@ -157,7 +163,7 @@ function loadClient() {
 		},
 	}
 	plugin.apply(ctx)
-	return { plugin, registered, effects, menus, sections, storage, sidebarCalls, ctx }
+	return { plugin, registered, effects, menus, sections, utilities, storage, sidebarCalls, ctx }
 }
 
 test('the client half injects the services it uses', () => {
@@ -193,30 +199,47 @@ test('apply is idempotent per effect and returns no throwing registration', () =
 	for (const value of effects) assert.ok(value === undefined || typeof value === 'function')
 })
 
-test('the panel also registers as a Session panel section', () => {
+test('the panel also registers beside the session panel in the Chat aside', () => {
 	const { plugin, sections } = loadClient()
 	assert.equal(sections.length, 1, 'one section, however many panels mount')
-	const [section] = sections
-	assert.equal(section.name, 'conversation.session.panel.section')
-	assert.equal(section.id, 'git-panel')
-	// Order 50 lands between the skin sections (10–40) and forge's change
-	// requests (100), which is where the work tree belongs.
-	assert.equal(section.order, 50)
-	assert.equal(typeof section.label, 'function')
-	assert.equal(section.label(), 'panel.section')
-	assert.equal(section.locale, 'gitPanel')
-	assert.equal(typeof section.component, 'function')
-	assert.equal(plugin.__test.messages.zh['panel.toggle'], '在会话面板显示')
-	assert.equal(plugin.__test.messages.en['panel.toggle'], 'Show in Session panel')
+	const [entry] = sections
+	assert.equal(entry.name, 'conversation.chat.aside')
+	assert.equal(entry.id, 'git-panel')
+	// Order 50 places the panel after the session panel (order -10) in the
+	// host's list; both stand in the same end gutter.
+	assert.equal(entry.order, 50)
+	assert.equal(entry.locale, 'gitPanel')
+	assert.equal(typeof entry.component, 'function')
+	assert.equal(plugin.__test.messages.zh['panel.toggle'], '显示 Git 面板')
+	assert.equal(plugin.__test.messages.en['panel.toggle'], 'Show Git panel')
 })
 
-test('the section forwards file and diff navigation to the right Sidebar', () => {
+test('the header carries its own switch for the aside panel', () => {
+	const { plugin, utilities } = loadClient()
+	assert.equal(utilities.length, 1, 'one utility, however many panels mount')
+	const [entry] = utilities
+	assert.equal(entry.name, 'conversation.session.header.utilities')
+	assert.equal(entry.id, 'git-panel')
+	// Right of the session panel's own switch, which registers at order -10.
+	assert.equal(entry.order, -9)
+	assert.equal(entry.locale, 'gitPanel')
+	assert.equal(typeof entry.component, 'function')
+
+	const button = plugin.__test.GitPanelToggle({ t: (key) => key })
+	assert.equal(button.type, 'button')
+	assert.equal(button.props['data-git-panel-toggle'], '')
+	assert.equal(button.props['aria-pressed'], true)
+	button.props.onClick()
+	assert.equal(plugin.__test.asideEnabled(), false, 'the switch hides the aside panel')
+})
+
+test('the aside panel forwards file and diff navigation to the right Sidebar', () => {
 	const { plugin, sidebarCalls, ctx } = loadClient()
-	const { GitPanelSection } = plugin.__test
-	const section = GitPanelSection({ t: (key) => key, sessionId: 'session-1' })
-	assert.equal(section.type, 'div')
-	assert.equal(section.props['data-git-panel-section'], '')
-	const useTabInfo = section.children[0].props.useTabInfo
+	const { GitPanelAside } = plugin.__test
+	const panel = GitPanelAside({ t: (key) => key, sessionId: 'session-1' })
+	assert.equal(panel.type, 'div')
+	assert.equal(panel.props['data-git-panel-aside'], '')
+	const useTabInfo = panel.children[0].props.useTabInfo
 	assert.equal(typeof useTabInfo, 'function', 'the panel reads its tab through the adapter')
 
 	const tabInfo = useTabInfo()
@@ -233,20 +256,20 @@ test('the section forwards file and diff navigation to the right Sidebar', () =>
 	assert.deepEqual(plain(useTabInfo()), { tab: {} })
 })
 
-test('the section switch is a browser preference, on by default', () => {
+test('the aside panel switch is a browser preference, on by default', () => {
 	const { plugin, storage } = loadClient()
-	const { sectionEnabled, setSectionEnabled, GitPanelSection } = plugin.__test
-	assert.equal(sectionEnabled(), true, 'the section is on by default')
-	assert.equal(GitPanelSection({ t: (key) => key }).type, 'div', 'the section renders the panel')
+	const { asideEnabled, setAsideEnabled, GitPanelAside } = plugin.__test
+	assert.equal(asideEnabled(), true, 'the panel is on by default')
+	assert.equal(GitPanelAside({ t: (key) => key }).type, 'div', 'the aside renders the panel')
 
-	setSectionEnabled(false)
-	assert.equal(sectionEnabled(), false)
-	assert.equal(storage.get('dsh-git-panel:sessionPanel'), 'off')
-	assert.equal(GitPanelSection({ t: (key) => key }), null, 'a hidden section renders nothing')
+	setAsideEnabled(false)
+	assert.equal(asideEnabled(), false)
+	assert.equal(storage.get('dsh-git-panel:aside'), 'off')
+	assert.equal(GitPanelAside({ t: (key) => key }), null, 'a hidden panel renders nothing')
 
-	setSectionEnabled(true)
-	assert.equal(sectionEnabled(), true)
-	assert.equal(storage.get('dsh-git-panel:sessionPanel'), 'on')
+	setAsideEnabled(true)
+	assert.equal(asideEnabled(), true)
+	assert.equal(storage.get('dsh-git-panel:aside'), 'on')
 })
 
 test('two mounts of one Session resolve their own context menu actions', () => {
