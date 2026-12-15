@@ -772,7 +772,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-actions .gp-menu-trigger{flex:none;width:28px;height:28px;border:.5px solid var(--gp-hairline);border-radius:6px;color:var(--gp-label-2)}
 /* The header switch: a plain icon button, matching the header's other utilities. */
 .gp-toggle{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--gp-label-2);cursor:pointer}
-.gp-toggle:hover,.gp-toggle[aria-pressed="true"]{background:var(--gp-hover);color:var(--gp-label)}
+.gp-toggle:hover,.gp-toggle[aria-pressed="true"]{background:var(--gp-hover)}
 .gp-primary-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* --- branch chip + popover menu ------------------------------------------- */
