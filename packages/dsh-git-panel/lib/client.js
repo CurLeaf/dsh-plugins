@@ -770,6 +770,9 @@ body:not([data-ds-dark-theme]) .gp-root{
 /* The primary action shares the row with the panel's overflow menu. */
 .gp-actions .gp-primary{flex:1;min-width:0}
 .gp-actions .gp-menu-trigger{flex:none;width:28px;height:28px;border:.5px solid var(--gp-hairline);border-radius:6px;color:var(--gp-label-2)}
+/* The header switch: a plain icon button, matching the header's other utilities. */
+.gp-toggle{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--gp-label-2);cursor:pointer}
+.gp-toggle:hover,.gp-toggle[aria-pressed="true"]{background:var(--gp-hover);color:var(--gp-label)}
 .gp-primary-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* --- branch chip + popover menu ------------------------------------------- */
@@ -3375,6 +3378,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 				'button',
 				{
 					type: 'button',
+					className: 'gp-toggle',
 					'data-git-panel-toggle': '',
 					'aria-pressed': enabled === true,
 					'aria-label': t('panel.toggle'),
