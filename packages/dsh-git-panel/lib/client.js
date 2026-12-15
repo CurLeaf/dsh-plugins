@@ -34,12 +34,8 @@ window.__ModuleLoader__.load({
 
 		/** Copy namespace. */
 		const NS = 'gitPanel'
-		/** This package's tab-type identity (the registry `id`). */
-		const PANEL_ID = 'dsh-git-panel'
-		/** The diff page type; a different id so both types can coexist. */
+		/** The diff page type; its own id so each preview can own a tab. */
 		const DIFF_ID = 'dsh-git-panel/diff'
-		/** Page kind of the panel. */
-		const GIT_KIND = 'git'
 		/** Page kind of the diff preview. */
 		const DIFF_KIND = 'git-diff'
 		/**
@@ -198,9 +194,6 @@ window.__ModuleLoader__.load({
 		/* ------------------------------------------------------------------ */
 
 		const zh = {
-			'type.label': 'Git',
-			'guide.title': 'Git',
-			'guide.description': '改动 · 提交 · 分支图',
 			'panel.toggle': '显示 Git 面板',
 			'diff.type.label': '改动预览',
 			'diff.title': '改动',
@@ -340,9 +333,6 @@ window.__ModuleLoader__.load({
 		}
 
 		const en = {
-			'type.label': 'Git',
-			'guide.title': 'Git',
-			'guide.description': 'Changes · commit · graph',
 			'panel.toggle': 'Show Git panel',
 			'diff.type.label': 'Change preview',
 			'diff.title': 'Changes',
@@ -2285,20 +2275,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 			return h('span', { className: `gp-change ${kind}`, title: label, role: 'img', 'aria-label': label }, letter)
 		}
 
-		/** The guide-page glyph: the Sidebar's own artwork size contract. */
-		function GitGuideIcon(props) {
-			const size = props?.size ?? 20
-			return h(
-				'svg',
-				{ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' },
-				h('circle', { cx: 6.5, cy: 18, r: 2.4 }),
-				h('circle', { cx: 6.5, cy: 6, r: 2.4 }),
-				h('circle', { cx: 17.5, cy: 9, r: 2.4 }),
-				h('path', { d: 'M6.5 8.4v7.2' }),
-				h('path', { d: 'M17.5 11.4c0 2.6-2.2 3.3-5.4 3.8' }),
-			)
-		}
-
 		/* ------------------------------------------------------------------ */
 		/* Hooks                                                              */
 		/* ------------------------------------------------------------------ */
@@ -3278,23 +3254,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 		/* ------------------------------------------------------------------ */
 		/* The panel                                                           */
 		/* ------------------------------------------------------------------ */
-
-		/**
-		 * The Git section body.
-		 *
-		 * The guard keeps hook order honest: this component holds no hooks, so when
-		 * a seat arrives without the session props the fallback costs no hook, and
-		 * the real body only ever mounts with every hook it needs.
-		 * @param {object} props - slot props: `sessionId`, `useSessions`, `useTabInfo`, `t`.
-		 * @returns {object} the panel.
-		 */
-		function GitPanelBody(props) {
-			const t = props.t ?? ((key) => key)
-			if (typeof props.useSessions !== 'function' || typeof props.useTabInfo !== 'function') {
-				return h('div', { className: 'gp-root' }, h('div', { className: 'gp-note' }, t('empty.noSession')))
-			}
-			return h(GitPanelView, props)
-		}
 
 		/**
 		 * Gives the panel a tab face in the Chat View's aside list.
@@ -4796,12 +4755,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 			)
 		}
 
-		/** The panel chip's live title. */
-		function GitTitle(props) {
-			const t = props.t ?? ((key) => key)
-			return h('span', null, t('type.label'))
-		}
-
 		/** The diff chip's live title: the file being previewed. */
 		function DiffTitle(props) {
 			const t = props.t ?? ((key) => key)
@@ -4880,26 +4833,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 			ctx.effect(
 				() =>
 					ctx.sidebarRightTabs.register({
-						id: PANEL_ID,
-						kind: GIT_KIND,
-						priority: 'extension',
-						title: () => t('type.label'),
-						guide: [
-							{
-								id: 'panel',
-								order: 25,
-								title: () => t('guide.title'),
-								description: () => t('guide.description'),
-								icon: GitGuideIcon,
-							},
-						],
-					}),
-				'git-panel: git type',
-			)
-
-			ctx.effect(
-				() =>
-					ctx.sidebarRightTabs.register({
 						id: DIFF_ID,
 						kind: DIFF_KIND,
 						multiple: true,
@@ -4907,22 +4840,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 						title: () => t('diff.title'),
 					}),
 				'git-panel: diff type',
-			)
-
-			ctx.effect(
-				() =>
-					ctx.slots.inject('sidebar.right.pane.tab', () =>
-						ctx.slots.register(
-							{
-								name: 'sidebar.right.pane.tab',
-								key: PANEL_ID,
-								locale: NS,
-								inject: (sessionId) => ({ sessionId, t }),
-							},
-							GitPanelBody,
-						),
-					),
-				'git-panel: git body',
 			)
 
 			ctx.effect(
@@ -5431,7 +5348,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 				relativeTime,
 				splitPath,
 				fileAddress,
-				GitPanelBody,
 				GitPanelAside,
 				GitPanelToggle,
 				attachPanelRuntime,

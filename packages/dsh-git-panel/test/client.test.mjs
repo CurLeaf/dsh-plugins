@@ -6,7 +6,7 @@
  * that same entry point with a stub loader and a stub React, then assert the
  * two things a client plugin can get wrong without any UI running:
  *
- *   - the tab-type registrations (ids, kinds, priority band, guide entries)
+ *   - the diff page type registration
  *   - the pure helpers the bodies depend on (patch rows, graph lanes, file
  *     addresses, placeholders)
  */
@@ -174,19 +174,11 @@ test('the client half injects the services it uses', () => {
 	}
 })
 
-test('it registers a panel type and a diff page type', () => {
+test('it registers the diff page type and no other tab', () => {
 	const { registered } = loadClient()
 	const kinds = registered.map((definition) => definition.kind).sort()
-	assert.deepEqual(JSON.parse(JSON.stringify(kinds)), ['git', 'git-diff'])
-
-	const panel = registered.find((definition) => definition.kind === 'git')
-	assert.equal(panel.id, 'dsh-git-panel')
-	assert.equal(panel.priority, 'extension')
-	assert.equal(typeof panel.title, 'function')
-	assert.ok(Array.isArray(panel.guide) && panel.guide.length === 1)
-	assert.equal(panel.guide[0].id, 'panel')
-	assert.equal(typeof panel.guide[0].title, 'function')
-	assert.equal(typeof panel.guide[0].icon, 'function', 'the guide glyph is a component')
+	// The full panel lives in the Chat aside; the Sidebar only hosts previews.
+	assert.deepEqual(JSON.parse(JSON.stringify(kinds)), ['git-diff'])
 
 	const diff = registered.find((definition) => definition.kind === 'git-diff')
 	assert.equal(diff.multiple, true, 'each diff needs its own tab')
