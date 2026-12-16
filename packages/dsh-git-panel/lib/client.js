@@ -4091,7 +4091,6 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 						t,
 						variant: 'graph',
 						title: t('graph.title'),
-						count: graphRows.rows.length,
 						expanded: expanded.graph,
 						onToggle: sectionToggle('graph'),
 						actions: [
