@@ -813,16 +813,15 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-input:hover{border-color:var(--gp-separator)}
 .gp-input:focus{border-color:color-mix(in srgb,var(--gp-accent) 60%,transparent);box-shadow:var(--gp-ring);background:color-mix(in srgb,var(--gp-label) 7%,transparent)}
 .gp-input-wrap{position:relative;display:flex}
-/* The commit action lives inside the message box: room on the right keeps
-   text clear of the draft glyph above and the commit glyph below. */
-.gp-input-wrap .gp-input{padding:8px 34px 34px 10px}
-.gp-input-tools{position:absolute;top:5px;right:5px;display:flex;align-items:center;gap:2px;z-index:1}
+/* The commit actions live inside the message box: room below keeps the text
+   clear of the draft and commit glyphs sitting side by side. */
+.gp-input-wrap .gp-input{padding:8px 10px 34px 10px}
+.gp-input-tools{position:absolute;right:5px;bottom:5px;display:flex;align-items:center;gap:2px;z-index:1}
 .gp-input-tool,.gp-input-submit{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;border-radius:var(--gp-radius-s);background:transparent;color:var(--gp-label-4);cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
 .gp-input-tool:hover:not(:disabled),.gp-input-submit:hover:not(:disabled){background:var(--gp-hover);color:var(--gp-label-2)}
 .gp-input-tool:focus-visible,.gp-input-submit:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-input-tool:disabled,.gp-input-submit:disabled{opacity:.32;cursor:default}
 .gp-input-tool svg,.gp-input-submit svg{width:14px;height:14px;flex:none}
-.gp-input-submit{position:absolute;right:5px;bottom:5px;z-index:1}
 /* The header switch: a plain icon button, matching the header's other utilities. */
 .gp-toggle{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--gp-label-2);cursor:pointer}
 .gp-toggle:hover,.gp-toggle[aria-pressed="true"]{background:var(--gp-hover)}
@@ -3101,18 +3100,18 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 							},
 							h(SparkleIcon, null),
 						),
-					),
-					h(
-						'button',
-						{
-							type: 'button',
-							className: 'gp-input-submit',
-							title: merging ? t('commit.continue') : t('commit.sync'),
-							'aria-label': merging ? t('commit.continue') : t('commit.sync'),
-							disabled: busy || idle || blocked,
-							onClick: () => submit(),
-						},
-						busy ? h('span', { className: 'gp-spinner' }) : h(CheckIcon, null),
+						h(
+							'button',
+							{
+								type: 'button',
+								className: 'gp-input-submit',
+								title: merging ? t('commit.continue') : t('commit.sync'),
+								'aria-label': merging ? t('commit.continue') : t('commit.sync'),
+								disabled: busy || idle || blocked,
+								onClick: () => submit(),
+							},
+							busy ? h('span', { className: 'gp-spinner' }) : h(CheckIcon, null),
+						),
 					),
 				),
 			)
