@@ -808,15 +808,15 @@ body:not([data-ds-dark-theme]) .gp-root{
 
 /* --- commit box ----------------------------------------------------------- */
 .gp-compose{flex:none;display:flex;flex-direction:column;gap:7px;padding:10px 10px 9px;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 2%,transparent)}
-.gp-input{box-sizing:border-box;width:100%;min-height:34px;max-height:140px;resize:none;field-sizing:content;padding:8px 10px;border-radius:8px;border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 4%,transparent);color:var(--gp-label);font:inherit;font-size:12.5px;line-height:1.45;outline:none;transition:border-color .12s var(--gp-ease),box-shadow .12s var(--gp-ease),background .12s var(--gp-ease)}
+.gp-input{box-sizing:border-box;width:100%;min-height:34px;padding:8px 10px;border-radius:8px;border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 4%,transparent);color:var(--gp-label);font:inherit;font-size:12.5px;line-height:1.45;outline:none;transition:border-color .12s var(--gp-ease),box-shadow .12s var(--gp-ease),background .12s var(--gp-ease)}
 .gp-input::placeholder{color:var(--gp-label-4)}
 .gp-input:hover{border-color:var(--gp-separator)}
 .gp-input:focus{border-color:color-mix(in srgb,var(--gp-accent) 60%,transparent);box-shadow:var(--gp-ring);background:color-mix(in srgb,var(--gp-label) 7%,transparent)}
 .gp-input-wrap{position:relative;display:flex}
-/* The commit actions live inside the message box: room below keeps the text
-   clear of the draft and commit glyphs sitting side by side. */
-.gp-input-wrap .gp-input{padding:8px 10px 34px 10px}
-.gp-input-tools{position:absolute;right:5px;bottom:5px;display:flex;align-items:center;gap:2px;z-index:1}
+/* The commit actions live inside the message box: room on the right keeps the
+   text clear of the draft and commit glyphs sitting side by side. */
+.gp-input-wrap .gp-input{padding:8px 60px 8px 10px}
+.gp-input-tools{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:2px;z-index:1}
 .gp-input-tool,.gp-input-submit{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;border-radius:var(--gp-radius-s);background:transparent;color:var(--gp-label-4);cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
 .gp-input-tool:hover:not(:disabled),.gp-input-submit:hover:not(:disabled){background:var(--gp-hover);color:var(--gp-label-2)}
 .gp-input-tool:focus-visible,.gp-input-submit:focus-visible{outline:none;box-shadow:var(--gp-ring)}
@@ -3071,12 +3071,12 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 				h(
 					'div',
 					{ className: 'gp-input-wrap' },
-					h('textarea', {
+					h('input', {
+						type: 'text',
 						className: 'gp-input',
 						value: message,
 						placeholder: placeholder,
 						'aria-label': placeholder,
-						rows: 3,
 						onChange: (event) => setMessage(event.target.value),
 						onKeyDown: (event) => {
 							if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
