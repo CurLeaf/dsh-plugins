@@ -827,7 +827,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 
 /* --- branch chip + popover menu ------------------------------------------- */
 .gp-menu-wrap{position:relative;display:inline-flex;min-width:0}
-.gp-branch{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:140px;height:24px;padding:0 9px;border-radius:999px;background:transparent;border:.5px solid var(--gp-hairline);color:var(--gp-label-2);font-family:var(--gp-font);font-size:12px;font-weight:500;letter-spacing:0;cursor:pointer;transition:background .12s var(--gp-ease),border-color .12s var(--gp-ease)}
+.gp-branch{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:140px;height:24px;padding:0 9px;border-radius:999px;background:transparent;border:none;color:var(--gp-label-2);font-family:var(--gp-font);font-size:12px;font-weight:500;letter-spacing:0;cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
 .gp-branch:hover{background:var(--gp-press)}
 .gp-branch:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-branch svg{width:13px;height:13px;flex:none;color:var(--gp-label-3)}
@@ -836,7 +836,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-branch-meta .up{color:var(--gp-green)}
 .gp-branch-meta .down{color:var(--gp-orange)}
 .gp-branch-waiting{cursor:default;color:var(--gp-label-3)}
-.gp-branch-pending{cursor:progress;max-width:150px;border-color:color-mix(in srgb,var(--gp-accent) 55%,transparent);color:var(--gp-accent);background:var(--gp-accent-soft)}
+.gp-branch-pending{cursor:progress;max-width:150px;color:var(--gp-accent);background:var(--gp-accent-soft)}
 .gp-branch-pending .gp-spinner{color:var(--gp-accent)}
 .gp-menu{position:absolute;z-index:50;top:calc(100% + 6px);right:0;min-width:216px;max-height:min(60vh,340px);overflow:auto;padding:5px;border-radius:11px;background:color-mix(in srgb,var(--gp-surface-3) 90%,transparent);backdrop-filter:saturate(180%) blur(30px);-webkit-backdrop-filter:saturate(180%) blur(30px);border:.5px solid var(--gp-hairline);box-shadow:0 18px 44px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.18);animation:gp-pop .14s var(--gp-ease);display:flex;flex-direction:column;gap:1px}
 .gp-menu.up{top:auto;bottom:calc(100% + 6px);animation-name:gp-pop-up}
