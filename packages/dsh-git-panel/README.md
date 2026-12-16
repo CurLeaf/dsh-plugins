@@ -25,23 +25,27 @@
 
 所有丢弃、撤销提交都要点一次确认才执行——不会一点就掉改动。「丢弃」的确认是面板底部的一次性浮层（不随列表滚走，Esc 或点空白处取消）；确认后真的执行：已跟踪文件回到 HEAD，未跟踪与「已暂存的新文件」连内容一起删掉，列表随即刷新。
 
-## 会话面板旁的 Git 面板
+## 对话右侧的 Git 面板
 
-同一个面板还以**第二块旁边面板**的形式落在对话右侧：宿主 Chat View 的 aside 槽位
-`conversation.chat.aside`，`id` 是 `git-panel`，`order` 是 50，排在会话面板（`id` 为 `session-panel`、
-`order` 为 -10）之后。提交框、CHANGES 分组与分支图都在这一块里；
-点行打开的改动预览仍落在右侧栏的标签页。
+同一个面板以**对话右侧的一块面板**出现在宿主 Chat View 的 aside 槽位 `conversation.chat.aside`：
+`id` 是 `git-panel`，`order` 是 50，排在会话面板（`id` 为 `session-panel`、`order` 为 -10）之后。
+提交框、CHANGES 分组与分支图都在这一块里；点行打开的改动预览仍落在右侧栏的标签页。
 
-- **宿主要求**：宿主把 aside 声明成 `single`，只容一个占位；本插件按 `list` 槽位注册，需要宿主把该槽位
-  改成 `list`，并给会话面板的注册补上 `id`（本地补丁改的是 `dsh-client-ui-chat` 与
-  `dsh-client-ui-session-panel` 的客户端包，不在本包里）。未打补丁的宿主上本插件照常加载，但不会出现这块面板，页头开关也不会出现。
+- **与会话面板互斥**：两块面板共用一个 aside 层，同一时间只显示一块。打开 Git 面板会先关闭会话面板；
+  打开会话面板会关闭 Git 面板。Git 面板默认关闭，因此新页面先显示会话面板；读者上次的选择分别记在两个
+  `localStorage` 键里（本插件是 `dsh-git-panel:aside`，`'on'` 显示、其余隐藏）。
+- **宿主要求**：宿主把 aside 声明成 `single`，只容一个占位；本插件通过 `sessionPanelFace` 服务确认宿主
+  提供了列表形状的 aside 与会话面板控制面（本地补丁改的是 `dsh-client-ui-chat` 与
+  `dsh-client-ui-session-panel` 的客户端包，不在本包里）。未打补丁的宿主上本插件照常加载，但不会出现
+  面板与页头开关。
+- **注册方式**：面板与页头开关都通过 `ctx.slots.inject(...)` 在各自槽位的声明生命周期里注册；插件不读取
+  宿主 DOM，也不向 `document.body` 写标记。
 - **开关**：页头的 Git 开关（会话面板开关右边）显示或隐藏这块面板；提交框右侧的 `⋯` 菜单里也有
-  一项「显示 Git 面板」。开关写进 `localStorage` 的 `dsh-git-panel:aside`（`'off'` 隐藏，其余值显示，
-  默认显示）。会话面板收起时，这块面板自己贴右侧边缘显示。
+  一项「显示 Git 面板」。
 - **打开落点不变**：aside 不是标签页，面板从 `sidebarRight` 服务拿到 `openTab` / `openResource`，
   所以改动预览与文件打开的结果和右侧栏一致；宿主没有这个服务时面板照常渲染，只是点行不打开任何东西。
 - **外观与宽度归主题**：插件这一侧只输出一个不带内联样式的 `data-git-panel-aside` 容器；
-  主题 `dsh-claude-style` 决定两块面板并排的宽度、预留的右侧空间与卡片外观。
+  主题 `dsh-claude-style` 决定面板位置、宽度、右侧预留空间与卡片外观。
 
 ## 结构
 
@@ -125,8 +129,8 @@ node --test test/*.test.mjs
 - 提交图按 `--date-order` 取最近 60 条，节点动画与悬停统计不做。
 - 上下文菜单依赖宿主的 `contextMenus` 服务；更老的 DSH 没有这个服务时行仍然可点、行内动作仍在，
   只是右键不弹菜单（不退回自绘菜单）。
-- 面板依赖宿主把 `conversation.chat.aside` 声明成 `list`；未打本地补丁的 DSH 上不会出现。
-  右侧栏只保留改动预览标签页，不再有整块 Git 面板的标签页。
+- 面板依赖宿主提供列表形状的 `conversation.chat.aside` 与 `sessionPanelFace` 服务；未打本地补丁的 DSH
+  上不会出现。右侧栏只保留改动预览标签页，不再有整块 Git 面板的标签页。
 - 菜单里没有 Cursor 的「添加到 .gitignore」「在文件管理器中显示」：前者要新增一条写 `.gitignore` 的
   Host 动作，后者在 Web 端没有对应能力。
 - `network`（抓取/拉取/推送）依赖本机 git 的凭据配置；没有可用凭据时把 git 的 stderr 原样报出来。
