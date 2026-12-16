@@ -59,8 +59,15 @@ function stubReact() {
  *   the Chat aside panel it registered, and the stubs it read them from.
  */
 function loadClient(options = {}) {
-	/** Declared kind of the host's Chat aside; a stock host declares one occupant. */
-	const asideKind = options.asideKind ?? 'list'
+	/**
+	 * The entries the host already holds in the Chat aside: a host that declares
+	 * a list registers its session panel with an id, a stock host without one.
+	 */
+	const hostEntries = options.hostEntries ?? [{ options: { id: 'session-panel' } }]
+	/** Entries the stub registry holds, by slot name. */
+	const held = new Map([['conversation.chat.aside', [...hostEntries]]])
+	/** Listeners the plugin subscribed to the aside slot with. */
+	const asideListeners = []
 	const registered = []
 	/** Chat aside entries, recorded by the stub slot runtime. */
 	const sections = []
@@ -144,14 +151,26 @@ function loadClient(options = {}) {
 			},
 		},
 		slots: {
-			specOf: (name) => ({ kind: name === 'conversation.chat.aside' ? asideKind : 'list' }),
+			entries: (name) => held.get(name) ?? [],
+			subscribe: (name, listener) => {
+				if (name === 'conversation.chat.aside') asideListeners.push(listener)
+				return () => {}
+			},
 			inject: (_name, factory) => {
 				factory()
+				return () => {}
 			},
 			register: (options, component) => {
 				if (options.name === 'conversation.chat.aside') sections.push({ ...options, component })
 				if (options.name === 'conversation.session.header.utilities') utilities.push({ ...options, component })
-				return options
+				const entry = { options, component }
+				const list = held.get(options.name) ?? []
+				list.push(entry)
+				held.set(options.name, list)
+				return () => {
+					const at = list.indexOf(entry)
+					if (at !== -1) list.splice(at, 1)
+				}
 			},
 		},
 		get: (name) => {
@@ -166,7 +185,7 @@ function loadClient(options = {}) {
 		},
 	}
 	plugin.apply(ctx)
-	return { plugin, registered, effects, menus, sections, utilities, storage, sidebarCalls, ctx }
+	return { plugin, registered, effects, menus, sections, utilities, storage, sidebarCalls, held, asideListeners, ctx }
 }
 
 test('the client half injects the services it uses', () => {
@@ -229,10 +248,19 @@ test('the header carries its own switch for the aside panel', () => {
 })
 
 test('a host whose aside holds one occupant gets no panel and no switch', () => {
-	const { plugin, sections, utilities } = loadClient({ asideKind: 'single' })
+	const { plugin, sections, utilities } = loadClient({ hostEntries: [{ options: {} }] })
 	assert.equal(plugin.name, 'git-panel', 'the plugin still applies')
 	assert.equal(sections.length, 0, 'no second occupant in a single slot')
 	assert.equal(utilities.length, 0, 'no switch without a panel to show')
+})
+
+test('the panel registers once the host registers its session panel after it', () => {
+	const { sections, utilities, held, asideListeners } = loadClient({ hostEntries: [] })
+	assert.equal(sections.length, 0, 'nothing registers before the host does')
+	held.get('conversation.chat.aside').push({ options: { id: 'session-panel' } })
+	for (const listener of asideListeners) listener()
+	assert.equal(sections.length, 1, 'the panel joins the list the host opened')
+	assert.equal(utilities.length, 1, 'its switch follows')
 })
 
 test('the aside panel forwards file and diff navigation to the right Sidebar', () => {
