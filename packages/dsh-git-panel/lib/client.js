@@ -632,7 +632,6 @@ window.__ModuleLoader__.load({
   --gp-ref-ink:#ffffff;
   --gp-ref-default-ink:#333333;
 
-  --gp-card-radius:var(--dsw-radius-lg,16px);
   --gp-radius-s:6px;
   --gp-radius-m:9px;
   --gp-radius-l:var(--dsw-radius-lg,12px);
@@ -714,7 +713,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-changes,.gp-graph-list,.gp-diff-body{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
 
 /* --- changes -------------------------------------------------------------- */
-.gp-changes{flex:1;min-height:110px;padding:4px 0 6px;display:flex;flex-direction:column;border:.5px solid var(--gp-separator);border-radius:var(--gp-card-radius);background:var(--gp-surface)}
+.gp-changes{flex:1;min-height:90px;padding:2px 0 8px;display:flex;flex-direction:column}
 .gp-section{flex:none}
 .gp-section-empty{flex:1;display:flex;flex-direction:column;min-height:0}
 /* Clean work tree: a centred, quiet state instead of a lonely line of text
@@ -726,7 +725,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-empty-hint{font-size:12px;line-height:1.5;color:var(--gp-label-3)}
 .gp-section-head{display:flex;align-items:center;gap:2px;padding:0 6px;height:30px}
 /* Group titles stay at the top of the change list while its rows scroll
-   underneath, on the card's own opaque surface. */
+   underneath, on the panel's own opaque surface. */
 .gp-changes .gp-section-head{position:sticky;top:0;z-index:3;background:var(--gp-surface)}
 .gp-section + .gp-section > .gp-section-head{border-top:.5px solid var(--gp-hairline)}
 .gp-section-head-graph{height:34px;padding:0 6px 0 4px;border-top:0;border-bottom:.5px solid var(--gp-hairline);gap:2px}
@@ -807,7 +806,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-primary svg{width:14px;height:14px;flex:none}
 
 /* --- commit box ----------------------------------------------------------- */
-.gp-compose{flex:none;display:flex;flex-direction:column;gap:7px;padding:8px;margin-bottom:8px;border:.5px solid var(--gp-separator);border-radius:var(--gp-card-radius);background:var(--gp-surface)}
+.gp-compose{flex:none;display:flex;flex-direction:column;gap:7px;padding:10px 10px 9px;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 2%,transparent)}
 .gp-input{box-sizing:border-box;width:100%;min-height:34px;padding:8px 10px;border-radius:var(--dsw-radius-md,12px);border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 4%,transparent);color:var(--gp-label);font:inherit;font-size:13px;line-height:1.45;outline:none;transition:border-color .12s var(--gp-ease),box-shadow .12s var(--gp-ease),background .12s var(--gp-ease)}
 .gp-input::placeholder{color:var(--gp-label-4)}
 .gp-input:hover{border-color:var(--gp-separator)}
@@ -852,12 +851,12 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-menu-check svg{color:currentColor}
 
 /* --- graph ---------------------------------------------------------------- */
-.gp-resizer{flex:none;position:relative;height:8px;cursor:row-resize;background:transparent;user-select:none;touch-action:none}
+.gp-resizer{flex:none;position:relative;height:10px;cursor:row-resize;background:transparent;user-select:none;touch-action:none}
+.gp-resizer:before{content:"";position:absolute;left:0;right:0;top:50%;height:.5px;background:var(--gp-hairline);pointer-events:none}
 .gp-resizer:after{content:"";position:absolute;left:50%;top:50%;width:38px;height:3px;margin:-1.5px 0 0 -19px;border-radius:2px;background:var(--gp-label-4);opacity:0;transition:opacity .15s var(--gp-ease)}
 .gp-resizer:hover:after,.gp-resizer:active:after{opacity:1}
-.gp-graph-panel{flex:none;display:flex;flex-direction:column;min-height:0;position:relative;overflow:visible;box-sizing:border-box;border:.5px solid var(--gp-separator);border-radius:var(--gp-card-radius);background:var(--gp-surface)}
-.gp-graph-panel[data-collapsed] .gp-section-head-graph{border-bottom:0}
-.gp-changes + .gp-graph-panel{margin-top:8px}
+.gp-graph-panel{flex:none;display:flex;flex-direction:column;min-height:0;position:relative;overflow:visible}
+.gp-graph-panel[data-collapsed] .gp-section-head-graph{border-top:.5px solid var(--gp-hairline)}
 .gp-graph-list{flex:1;min-height:0;padding:4px 0 6px}
 .gp-graph{position:relative}
 .gp-graph-row{display:flex;align-items:center;gap:6px;min-height:36px;margin:0 4px;padding:0 6px;border-radius:8px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
@@ -918,11 +917,11 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 
 /* --- status note / error / toast ------------------------------------------ */
 .gp-note{padding:18px 14px;color:var(--gp-label-3);font-size:12px;text-align:center;line-height:1.5}
-.gp-error{margin:0 0 8px;padding:9px 10px;border-radius:12px;background:color-mix(in srgb,var(--gp-red) 10%,transparent);border:.5px solid color-mix(in srgb,var(--gp-red) 24%,transparent);color:var(--gp-label);font-size:12px;display:flex;gap:8px;align-items:flex-start;animation:gp-fade .16s var(--gp-ease)}
+.gp-error{margin:8px 12px 0;padding:9px 10px;border-radius:10px;background:color-mix(in srgb,var(--gp-red) 10%,transparent);border:.5px solid color-mix(in srgb,var(--gp-red) 24%,transparent);color:var(--gp-label);font-size:12px;display:flex;gap:8px;align-items:flex-start;animation:gp-fade .16s var(--gp-ease)}
 .gp-error-icon{flex:none;display:inline-flex;margin-top:1px;color:var(--gp-red)}
 .gp-error-icon svg{width:14px;height:14px}
 .gp-error span.gp-error-text{flex:1;min-width:0;word-break:break-word;white-space:pre-wrap}
-.gp-toast{margin:0 0 8px;padding:8px 10px;border-radius:12px;background:var(--gp-hover);color:var(--gp-label-2);font-size:12px;display:flex;gap:7px;align-items:center;animation:gp-fade .16s var(--gp-ease)}
+.gp-toast{margin:8px 12px 0;padding:8px 10px;border-radius:9px;background:var(--gp-hover);color:var(--gp-label-2);font-size:12px;display:flex;gap:7px;align-items:center;animation:gp-fade .16s var(--gp-ease)}
 .gp-toast svg{width:14px;height:14px;flex:none;color:var(--gp-green)}
 
 /* --- confirm overlay ------------------------------------------------------ */
@@ -3497,17 +3496,7 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 				if (sessionShown && asideEnabled()) setAsideEnabled(false)
 			}, [sessionShown])
 			if (!enabled || sessionShown) return null
-			/* The panel draws its own cards (commit, changes, graph), matching the
-			   host's session-panel card stack. Neutralise any outer card styling
-			   a theme puts on the slot wrapper so the two layers do not double up. */
-			return h(
-				'div',
-				{
-					'data-git-panel-aside': '',
-					style: { padding: 0, border: 'none', borderRadius: 0, background: 'transparent', boxShadow: 'none' },
-				},
-				h(GitPanelView, { ...props, useTabInfo }),
-			)
+			return h('div', { 'data-git-panel-aside': '' }, h(GitPanelView, { ...props, useTabInfo }))
 		}
 
 		/**
