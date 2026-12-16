@@ -7,7 +7,7 @@
  * repository happens here, behind one authenticated `POST /api/git-panel`
  * route below the same `/api` channel as every other Host feature:
  *
- *   read      status · numstat · graph · diff · commit detail · branches
+ *   read      status · numstat · graph · diff · commit detail · branches · worktrees
  *   write     stage · unstage · discard · commit · amend · undo commit
  *             fetch · pull · push · sync · checkout · stash · stash pop
  *
@@ -35,7 +35,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
 import { readFile, rm, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Stable Loader identity. */
@@ -255,20 +255,118 @@ async function mustGit(cwd, args, options = {}) {
  * @returns {Promise<object>} `{ repo: false }` or the repository facts.
  */
 async function locateRepository(cwd, signal) {
-	// One `rev-parse` answers all three questions in the order they were asked.
-	// The panel asks this on every poll, so three spawns became one: on macOS a
-	// spawn costs more than the answer. A bare repository prints `false` and then
-	// fails on `--show-toplevel`; the first line is what decides.
-	const probe = await runGit(cwd, ['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--absolute-git-dir'], { signal })
-	const [inside, top, gitDir] = probe.stdout.split('\n').map((line) => line.trim())
+	// One `rev-parse` answers all questions about the checkout: whether this is
+	// a work tree, that work tree's top level, its private Git directory and
+	// the common Git directory shared by every linked worktree. Linked worktrees
+	// have a `.git/worktrees/<name>` private directory; the common directory is
+	// what tells two worktrees apart from two repositories. The panel asks this
+	// on every poll, so all questions stay in one spawn; a bare repository
+	// prints `false` and then fails on `--show-toplevel`, and the first line
+	// decides.
+	const probe = await runGit(
+		cwd,
+		['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'],
+		{ signal },
+	)
+	const [inside, top, gitDir, commonDir] = probe.stdout.split('\n').map((line) => line.trim())
 	if (inside !== 'true' || top === undefined || top === '') return { repo: false }
 
+	const root = resolve(top)
+	const absoluteGitDir = gitDir === undefined || gitDir === '' ? join(root, '.git') : resolve(gitDir)
+	// `--git-common-dir` is relative to `cwd` in the main worktree (and can be
+	// `../../.git` from a subdirectory); in a linked worktree Git prints it
+	// absolute. Resolving against `cwd` handles both.
+	const sharedDir = commonDir === undefined || commonDir === '' ? join(root, '.git') : resolve(cwd, commonDir)
 	return {
 		repo: true,
-		root: top,
-		gitDir: gitDir === undefined || gitDir === '' ? join(top, '.git') : gitDir,
-		name: top.split(/[\\/]/).filter(Boolean).pop() ?? top,
+		root,
+		gitDir: absoluteGitDir,
+		commonDir: sharedDir,
+		name: basename(root),
 	}
+}
+
+/**
+ * Canonical path used only to compare a worktree registration with the
+ * checkout a request names. A missing directory (a prunable worktree) falls
+ * back to the resolved spelling instead of failing.
+ * @param {string} path - path to normalize.
+ * @returns {string} comparable path.
+ */
+function pathKey(path) {
+	let value = resolve(path)
+	try {
+		value = realpathSync(path)
+	} catch {}
+	return process.platform === 'win32' ? value.toLowerCase() : value
+}
+
+/**
+ * Parse `git worktree list --porcelain -z`.
+ *
+ * With `-z` every field is NUL-terminated and blocks are separated by an
+ * empty field, so a path may contain spaces or newlines without quoting.
+ * @param {string} raw - stdout.
+ * @param {string} [currentRoot] - work tree top level the caller asked about.
+ * @returns {object[]} one row per registered worktree, main worktree first.
+ */
+export function parseWorktreeList(raw, currentRoot = undefined) {
+	const entries = []
+	let block = []
+	const flush = () => {
+		if (block.length === 0) return
+		const entry = {
+			path: '',
+			name: '',
+			head: null,
+			branch: null,
+			detached: false,
+			bare: false,
+			primary: entries.length === 0,
+			current: false,
+			locked: false,
+			lockReason: null,
+			prunable: false,
+			pruneReason: null,
+		}
+		for (const field of block) {
+			if (field.startsWith('worktree ')) {
+				entry.path = resolve(field.slice('worktree '.length))
+				entry.name = basename(entry.path)
+			} else if (field.startsWith('HEAD ')) {
+				entry.head = field.slice('HEAD '.length) || null
+			} else if (field.startsWith('branch ')) {
+				const ref = field.slice('branch '.length)
+				entry.branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref
+			} else if (field === 'detached') {
+				entry.detached = true
+			} else if (field === 'bare') {
+				entry.bare = true
+			} else if (field === 'locked' || field.startsWith('locked ')) {
+				entry.locked = true
+				const reason = field.slice('locked'.length).trim()
+				entry.lockReason = reason === '' ? null : reason
+			} else if (field === 'prunable' || field.startsWith('prunable ')) {
+				entry.prunable = true
+				const reason = field.slice('prunable'.length).trim()
+				entry.pruneReason = reason === '' ? null : reason
+			}
+		}
+		if (entry.path !== '') entries.push(entry)
+		block = []
+	}
+	for (const field of raw.split('\0')) {
+		if (field === '') flush()
+		else block.push(field)
+	}
+	flush()
+	if (currentRoot !== undefined) {
+		const current = pathKey(currentRoot)
+		for (const entry of entries) {
+			if (pathKey(entry.path) === current) entry.current = true
+		}
+	}
+	return entries
 }
 
 /**
@@ -483,6 +581,7 @@ export async function readStatus(cwd, signal, force = false) {
 		repo: true,
 		cwd,
 		root: repository.root,
+		commonDir: repository.commonDir,
 		name: repository.name,
 		branch: parsed.branch.head,
 		detached: parsed.branch.head === null,
@@ -505,6 +604,36 @@ export async function readStatus(cwd, signal, force = false) {
 		generatedAt: Date.now(),
 	}
 	return rememberStatus(cwd, payload)
+}
+
+/**
+ * List every worktree registered to the repository behind `cwd`.
+ *
+ * `git worktree list` prints the main worktree first and then each linked
+ * worktree, which is also the order the selector shows. `current` is decided
+ * against the work tree top level, not the caller's directory: a Session may
+ * sit in a subdirectory of its checkout.
+ * @param {string} cwd - absolute directory.
+ * @param {object} request - unused; kept for the action signature.
+ * @param {AbortSignal} [signal] - request signal.
+ * @returns {Promise<object>} worktree rows.
+ */
+async function worktrees(cwd, request, signal) {
+	const repository = await locateRepository(cwd, signal)
+	if (repository.repo !== true) return { repo: false, cwd }
+	const result = await runGit(cwd, ['worktree', 'list', '--porcelain', '-z'], { signal })
+	if (result.exitCode !== 0) {
+		throw new PanelError('git-failed', result.stderr.trim() || 'git worktree list failed')
+	}
+	const rows = parseWorktreeList(result.stdout, repository.root)
+	for (const row of rows) row.exists = existsSync(row.path)
+	return {
+		repo: true,
+		cwd,
+		root: repository.root,
+		commonDir: repository.commonDir,
+		worktrees: rows,
+	}
 }
 
 /**
@@ -1124,16 +1253,23 @@ async function network(cwd, request, signal) {
 async function branches(cwd, request, signal) {
 	const repository = await locateRepository(cwd, signal)
 	if (repository.repo !== true) return { repo: false }
-	const format = '%(refname:short)%1f%(objectname:short)%1f%(upstream:short)%1f%(HEAD)%1f%(committerdate:iso)'
-	const [local, remote, tags] = await Promise.all([
+	const format =
+		'%(refname:short)%1f%(objectname:short)%1f%(upstream:short)%1f%(HEAD)%1f%(committerdate:iso)%1f%(worktreepath)'
+	const legacyFormat = '%(refname:short)%1f%(objectname:short)%1f%(upstream:short)%1f%(HEAD)%1f%(committerdate:iso)'
+	let [local, remote, tags] = await Promise.all([
 		runGit(cwd, ['for-each-ref', `--format=${format}`, 'refs/heads'], { signal }),
 		runGit(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/remotes'], { signal }),
 		runGit(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/tags'], { signal }),
 	])
+	// `%(worktreepath)` arrives in Git 2.23; keep an older Git able to list
+	// branches instead of returning an empty menu.
+	if (local.exitCode !== 0 && signal?.aborted !== true) {
+		local = await runGit(cwd, ['for-each-ref', `--format=${legacyFormat}`, 'refs/heads'], { signal })
+	}
 	return {
 		repo: true,
 		root: repository.root,
-		local: parseRefList(local.stdout, true),
+		local: local.exitCode === 0 ? parseRefList(local.stdout, true) : [],
 		remote: parseRefList(remote.stdout, false),
 		tags: parseRefList(tags.stdout, false),
 	}
@@ -1154,7 +1290,7 @@ export function parseRefList(raw, detailed) {
 			rows.push({ name: text })
 			continue
 		}
-		const [name, oid, upstream, head, date] = text.split(FIELD)
+		const [name, oid, upstream, head, date, worktree] = text.split(FIELD)
 		if (name === undefined || name === '') continue
 		rows.push({
 			name,
@@ -1162,6 +1298,10 @@ export function parseRefList(raw, detailed) {
 			upstream: upstream ?? '',
 			current: head === '*',
 			date: date ?? '',
+			// Empty unless the branch is checked out in a worktree; this is what
+			// lets the branch menu offer that checkout instead of a dead-end
+			// `git checkout` that Git refuses.
+			worktree: worktree ?? '',
 		})
 	}
 	return rows
@@ -1177,7 +1317,12 @@ async function checkout(cwd, request, signal) {
 	}
 	const result = await runGit(cwd, ['checkout', target], { signal, readOnly: false, timeoutMs: WRITE_TIMEOUT_MS })
 	if (result.exitCode !== 0) {
-		throw new PanelError('checkout-failed', result.stderr.trim() || result.stdout.trim() || 'git checkout failed')
+		const message = result.stderr.trim() || result.stdout.trim() || 'git checkout failed'
+		const occupied = /already (?:used by worktree|checked out) at ['"`]?([^'"`\r\n]+)['"`]?/iu.exec(message)
+		if (occupied !== null) {
+			throw new PanelError('branch-in-use', message, { branch: target, worktree: occupied[1].trim() })
+		}
+		throw new PanelError('checkout-failed', message)
 	}
 	return settleStatus(cwd, signal, { ok: true, action: 'checkout', name: target })
 }
@@ -1208,6 +1353,7 @@ const ACTIONS = new Map([
 	['diff', 'read'],
 	['commitDetail', 'read'],
 	['branches', 'read'],
+	['worktrees', 'read'],
 	['stage', 'write'],
 	['unstage', 'write'],
 	['discard', 'write'],
@@ -1251,6 +1397,8 @@ export async function perform(request, signal) {
 		}
 		case 'branches':
 			return branches(cwd, request, signal)
+		case 'worktrees':
+			return worktrees(cwd, request, signal)
 		case 'resolve':
 			return resolveConflict(cwd, request, signal)
 		case 'stage':
@@ -1342,6 +1490,7 @@ export const __internals = {
 	parseNumstat,
 	parseRefList,
 	parseStatus,
+	parseWorktreeList,
 	perform,
 	readCwd,
 	runGit,

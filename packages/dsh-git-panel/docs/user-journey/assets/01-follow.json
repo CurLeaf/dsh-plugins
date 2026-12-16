@@ -1,0 +1,13 @@
+{
+  "model": "qzsy/gemini-nano-banana-3-c",
+  "size": "16:9",
+  "resolution": "2K",
+  "promptFile": "prompts/01-follow.md",
+  "referenceImages": [
+    "/home/yxw/Project/dsh-plugins/packages/dsh-git-panel/docs/user-journey/assets/00-cover.jpg"
+  ],
+  "output": "assets/01-follow.jpg",
+  "mime": "image/jpeg",
+  "seconds": 25,
+  "at": "2026-12-16T08:44:19.475Z"
+}

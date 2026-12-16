@@ -964,20 +964,20 @@ test('the change chip separates an untracked file from a conflict', () => {
 
 test('file icons resolve by name, longest suffix, then the generic page', () => {
 	const { plugin } = loadClient()
-	const { fileIconFor, FILE_ICON_SVGS, FILE_ICON_BY_EXTENSION, FILE_ICON_BY_NAME } = plugin.__test
-	assert.equal(fileIconFor('src/client.js'), 'javascript')
-	assert.equal(fileIconFor('src/client.tsx'), 'react_ts')
-	assert.equal(fileIconFor('package.json'), 'nodejs')
+	const { fileIconFor, FileTypeIcon, FILE_ICON_SVGS, FILE_ICON_SVGS_LIGHT, FILE_ICON_BY_EXTENSION, FILE_ICON_BY_NAME } = plugin.__test
+	assert.equal(fileIconFor('src/client.js'), 'js')
+	assert.equal(fileIconFor('src/client.tsx'), 'reactts')
+	assert.equal(fileIconFor('package.json'), 'npm')
 	assert.equal(fileIconFor('pnpm-lock.yaml'), 'pnpm')
-	assert.equal(fileIconFor('styles/app.scss'), 'sass')
-	assert.equal(fileIconFor('README.md'), 'readme')
+	assert.equal(fileIconFor('styles/app.scss'), 'scss')
+	assert.equal(fileIconFor('README.md'), 'markdown')
 	assert.equal(fileIconFor('logo.svg'), 'svg')
 	assert.equal(fileIconFor('logo.png'), 'image')
 	assert.equal(fileIconFor('clip.mp4'), 'video')
 	assert.equal(fileIconFor('font.woff2'), 'font')
 	assert.equal(fileIconFor('bundle.zip'), 'zip')
-	assert.equal(fileIconFor('run.sh'), 'console')
-	assert.equal(fileIconFor('Makefile'), 'makefile')
+	assert.equal(fileIconFor('run.sh'), 'shell')
+	assert.equal(fileIconFor('Makefile'), 'gnu')
 	assert.equal(fileIconFor('Dockerfile'), 'docker')
 	assert.equal(fileIconFor('.gitignore'), 'git')
 	// A deployment path can arrive with backslashes; the basename still decides.
@@ -990,6 +990,16 @@ test('file icons resolve by name, longest suffix, then the generic page', () => 
 		assert.ok(FILE_ICON_SVGS[icon], `${key} -> ${icon} is missing from FILE_ICON_SVGS`)
 	}
 	assert.ok(FILE_ICON_SVGS.file, 'the generic fallback exists')
+	for (const [key, icon] of Object.entries(FILE_ICON_SVGS_LIGHT)) {
+		assert.ok(FILE_ICON_SVGS[key], `light variant ${key} has no dark base`)
+		assert.equal(icon.length, 2, `${key} light SVG is a [viewBox, body] pair`)
+	}
+	assert.ok(FILE_ICON_SVGS_LIGHT.js, 'VSCode Icons light variants are embedded')
+	const rendered = FileTypeIcon({ path: 'src/client.js' })
+	assert.deepEqual(
+		elementsOf(rendered).filter((node) => node.type === 'svg').map((node) => node.props.className),
+		['gp-ftype-dark', 'gp-ftype-light'],
+	)
 })
 
 /**
@@ -1129,4 +1139,98 @@ test('the branch chip folds ahead/behind into one summary', () => {
 		JSON.parse(JSON.stringify(branchSummaryOf({ branch: 'feat/x', ahead: 0, behind: 0 }))),
 		{ label: 'feat/x', detached: false, ahead: 0, behind: 0 },
 	)
+})
+
+test('the Session cwd prefers the workingDirectory projection and falls back to the summary', () => {
+	const { plugin } = loadClient()
+	const { sessionCwdOf } = plugin.__test
+	assert.equal(sessionCwdOf('/repo/.agents/worktrees/dsh-7a3e', '/repo'), '/repo/.agents/worktrees/dsh-7a3e')
+	assert.equal(sessionCwdOf(null, '/repo'), '/repo')
+	assert.equal(sessionCwdOf('', '/repo'), '/repo')
+	assert.equal(sessionCwdOf(undefined, undefined), undefined)
+})
+
+test('worktree helpers label rows and route occupied branches to their checkout', () => {
+	const { plugin } = loadClient()
+	const { branchActionOf, sameWorktreePath, worktreeLabelOf, worktreeNameOf } = plugin.__test
+
+	assert.equal(worktreeNameOf('/repo/.agents/worktrees/dsh-7a3e/'), 'dsh-7a3e')
+	assert.equal(worktreeNameOf('C:\\repo\\wt'), 'wt')
+	assert.equal(worktreeLabelOf({ branch: 'feat/search', path: '/repo/wt' }), 'feat/search')
+	assert.equal(worktreeLabelOf({ branch: null, head: '1234567890abcdef', detached: true, path: '/repo/wt' }), '1234567')
+	assert.equal(worktreeLabelOf({ path: '/repo/wt' }), 'wt')
+	assert.equal(sameWorktreePath('/repo/wt/', '/repo/wt'), true)
+	assert.equal(sameWorktreePath('C:\\repo\\wt', 'C:/repo/wt'), true)
+	assert.equal(sameWorktreePath('/repo/a', '/repo/b'), false)
+
+	assert.deepEqual(plain(branchActionOf({ name: 'main', current: true, worktree: '/repo' }, '/repo')), { kind: 'current' })
+	assert.deepEqual(plain(branchActionOf({ name: 'free', current: false, worktree: '' }, '/repo')), { kind: 'checkout' })
+	assert.deepEqual(plain(branchActionOf({ name: 'feat', current: false, worktree: '/repo/wt' }, '/repo')), {
+		kind: 'worktree',
+		path: '/repo/wt',
+	})
+	assert.deepEqual(plain(branchActionOf({ name: 'feat', current: false, worktree: '/repo/wt' }, '/repo/wt')), {
+		kind: 'current',
+	})
+})
+
+test('the worktree bar shows a session chip and a return banner only while viewing another worktree', () => {
+	const { plugin } = loadClient()
+	const { WorktreeBar } = plugin.__test
+	const t = (key) => key
+	const props = {
+		t,
+		rows: [
+			{ path: '/repo', name: 'repo', branch: 'main', current: true, primary: true, exists: true },
+			{ path: '/repo/wt', name: 'wt', branch: 'feat/search', current: false, primary: false, exists: true },
+		],
+		sessionRoot: '/repo',
+		viewRoot: '/repo',
+		viewLabel: 'main',
+		viewDir: 'repo',
+		loading: false,
+		busy: false,
+		sessionLabel: 'main',
+		onSelect: () => {},
+		onRefresh: () => {},
+		onReturn: () => {},
+	}
+
+	const current = WorktreeBar({ ...props, viewingOther: false })
+	assert.equal(current.props.className, 'gp-wt')
+	assert.ok(elementsOf(current).some((node) => node.props.className === 'gp-wt-chip'))
+	assert.ok(elementsOf(current).some((node) => node.props.className === 'gp-wt-badge session'))
+	assert.equal(elementsOf(current).some((node) => node.props.className === 'gp-wt-banner'), false)
+
+	let returned = 0
+	const other = WorktreeBar({ ...props, viewRoot: '/repo/wt', viewLabel: 'feat/search', viewDir: 'wt', viewingOther: true, onReturn: () => (returned += 1) })
+	const banner = elementsOf(other).find((node) => node.props.className === 'gp-wt-banner')
+	assert.ok(banner !== undefined, 'another checkout gets the return banner')
+	const button = elementsOf(banner).find((node) => node.props.className === 'gp-wt-return')
+	button.props.onClick()
+	assert.equal(returned, 1)
+
+	assert.equal(plugin.__test.messages.zh['worktree.return'], '回到会话')
+	assert.equal(plugin.__test.messages.en['worktree.return'], 'Back to session')
+})
+
+test('the panel reads its checkout from the workingDirectory projection', () => {
+	const { plugin } = loadClient()
+	const { GitPanelView } = plugin.__test
+	const keys = []
+	const sessions = { byId: { 'session-1': { cwd: '/repo' } } }
+	const element = GitPanelView({
+		t: (key) => key,
+		sessionId: 'session-1',
+		useProjection: (key) => {
+			keys.push(key)
+			return '/repo/.agents/worktrees/dsh-7a3e'
+		},
+		useSessions: (selector) => selector(sessions),
+		useTabInfo: () => ({ tab: {} }),
+		useContextMenu: (target) => target,
+	})
+	assert.deepEqual(keys, ['workingDirectory'])
+	assert.equal(element.type, 'div')
+	assert.equal(element.props.className, 'gp-root gp-panel')
 })

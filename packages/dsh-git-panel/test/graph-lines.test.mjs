@@ -165,15 +165,29 @@ test('布局：改动区 flex-1 + 可拖分隔条 + 定高分支图面板', () =
 	assert.ok(resizer > changes, '分隔条应挂在改动区之后')
 	assert.ok(panel > resizer, '分支图面板应挂在分隔条之后')
 	assert.ok(graphSection > panel, '分支图 section 应在面板内部')
+	assert.ok(src.includes("className: 'gp-layout'"), '面板有左右两栏的布局容器')
+	assert.ok(src.includes("className: 'gp-main'"), '提交框与改动列表在同一栏')
 
-	assert.match(src, /\.gp-changes\{[^}]*flex:1/, '改动区自适应剩余高度')
+	assert.match(src, /\.gp-panel \.gp-main\{[^}]*min-height:0/, '主栏自适应剩余高度')
 	assert.match(src, /\.gp-resizer\{[^}]*cursor:row-resize/, '分隔条可上下拖')
 	assert.match(src, /\.gp-graph-panel\{[^}]*flex:none/, '分支图面板不参与 flex 伸缩')
+	assert.match(src, /\[data-git-panel-aside\]\{[^}]*position:absolute/, '面板自带对话右侧的定位')
+	assert.match(src, /\[data-git-panel-aside\]\{[^}]*--dsh-composer-height:0px/, '面板不再为输入区让出底部高度')
+	assert.match(
+		src,
+		/\[data-git-panel-aside\]\{[^}]*height:calc\(var\(--dsh-conversation-viewport-height,100dvh\) - 24px\)/,
+		'面板高度占满右侧',
+	)
 	assert.match(src, /DEFAULT_GRAPH_HEIGHT_RATIO = 0\.37/, '默认分支图高度按面板占比')
 	assert.match(
 		src,
-		/height: graphHeight === undefined \? DEFAULT_GRAPH_HEIGHT : `\$\{graphHeight\}px`/,
+		/'--gp-graph-height': graphHeight === undefined \? DEFAULT_GRAPH_HEIGHT : `\$\{graphHeight\}px`/,
 		'默认占比与拖拽后的像素高度共存',
+	)
+	assert.match(
+		src,
+		/@container \(min-width: 720px\)\{[\s\S]*?\.gp-panel \.gp-layout\{[\s\S]*?grid-template-rows:minmax\(0,1fr\)/,
+		'宽面板改用左右两栏',
 	)
 	assert.equal(src.includes('gp-graph-shadow'), false, '不再用背景色阴影切断交叉线')
 })
@@ -190,6 +204,23 @@ test('密集车道：节点随车道间距收缩，不压到邻道', () => {
 	assert.ok(shapes.node.radius * 2 <= laneWidth + 0.01, '节点直径不得超过车道间距')
 })
 
+test('文件图标使用 VSCode Icons，并随亮暗主题切换变体', () => {
+	const src = readFileSync(CLIENT_PATH, 'utf8')
+	assert.match(src, /VSCode Icons 13\.0\.0/, '生成块标注 VSCode Icons 版本')
+	assert.match(src, /const FILE_ICON_SVGS_LIGHT = \{/, '内嵌浅色主题变体')
+	assert.match(
+		src,
+		/body:not\(\[data-ds-dark-theme\]\) \.gp-ftype \.gp-ftype-light\{[^}]*display:block/,
+		'浅色主题显示浅色图标',
+	)
+	assert.equal(src.includes('filter:grayscale'), false, '文件图标不再强制灰阶')
+	assert.match(
+		src,
+		/\.gp-panel \.gp-row \.gp-ftype\{[^}]*translateY\(1px\)/,
+		'文件行图标与文件名的视觉中线对齐',
+	)
+})
+
 test('折叠与吸附：分支图折叠后隐藏拖拽条并吸底', () => {
 	const src = readFileSync(CLIENT_PATH, 'utf8')
 
@@ -199,9 +230,10 @@ test('折叠与吸附：分支图折叠后隐藏拖拽条并吸底', () => {
 	// 分支图折叠：无内联高度（回到内容高度，作为最后一个 flex 子项吸底）、隐藏拖拽条
 	assert.match(
 		src,
-		/style: expanded\.graph === false[\s\S]*?height: graphHeight === undefined \? DEFAULT_GRAPH_HEIGHT : `\$\{graphHeight\}px`/,
+		/style: expanded\.graph === false[\s\S]*?'--gp-graph-height': graphHeight === undefined \? DEFAULT_GRAPH_HEIGHT : `\$\{graphHeight\}px`/,
 		'折叠时不应保留高度',
 	)
+	assert.match(src, /\.gp-panel \.gp-graph-panel\[data-collapsed\]\{[^}]*height:auto/, '折叠后的面板回到内容高度')
 	assert.match(src, /expanded\.graph === false\s*\?\s*null\s*:\s*h\('div',\s*\{\s*className: 'gp-resizer'/, '折叠时应隐藏拖拽条')
 
 	// 拖到很矮就吸附

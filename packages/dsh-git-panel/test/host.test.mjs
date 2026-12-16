@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 import { __internals, apply, perform } from '../lib/index.js'
 
-const { containedPath, parseDecorations, parseGraph, parseNumstat, parseRefList, parseStatus } = __internals
+const { containedPath, parseDecorations, parseGraph, parseNumstat, parseRefList, parseStatus, parseWorktreeList } = __internals
 
 const SIGNAL = new AbortController().signal
 /** The checkout these tests run from; the Host resolves the same root. */
@@ -39,6 +39,27 @@ async function repository() {
 	git('add', '.')
 	git('commit', '-qm', 'feat: initial')
 	return dir
+}
+
+/**
+ * Create a repository plus one linked worktree on its own branch.
+ * @returns {Promise<{ parent: string, dir: string, linked: string }>} paths.
+ */
+async function worktreeRepository() {
+	const parent = await mkdtemp(join(tmpdir(), 'dsh-git-panel-wt-'))
+	const dir = join(parent, 'repo')
+	await mkdir(dir)
+	const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' })
+	git('init', '-q', '-b', 'main')
+	git('config', 'user.email', 'tester@example.com')
+	git('config', 'user.name', 'Tester')
+	git('config', 'commit.gpgsign', 'false')
+	await writeFile(join(dir, 'tracked.txt'), 'one\n')
+	git('add', '.')
+	git('commit', '-qm', 'feat: initial')
+	const linked = join(parent, 'linked')
+	git('worktree', 'add', '-q', '-b', 'feat/linked', linked)
+	return { parent, dir, linked }
 }
 
 test('parseStatus reads the branch header and the four entry lists', () => {
@@ -112,11 +133,50 @@ test('parseGraph reads commits, parents and decorations', () => {
 })
 
 test('parseRefList keeps the detail fields of a branch listing', () => {
-	const rows = parseRefList('main\x1fabc1234\x1forigin/main\x1f*\x1f2026-11-01 10:00:00 +0800\nnext\x1fdef5678\x1f\x1f \x1f2026-10-01 10:00:00 +0800', true)
+	const rows = parseRefList(
+		'main\x1fabc1234\x1forigin/main\x1f*\x1f2026-11-01 10:00:00 +0800\x1f/repo\nnext\x1fdef5678\x1f\x1f \x1f2026-10-01 10:00:00 +0800\x1f',
+		true,
+	)
 	assert.equal(rows.length, 2)
 	assert.equal(rows[0].current, true)
 	assert.equal(rows[0].upstream, 'origin/main')
+	assert.equal(rows[0].worktree, '/repo')
 	assert.equal(rows[1].current, false)
+	assert.equal(rows[1].worktree, '')
+})
+
+test('parseWorktreeList reads primary, linked and missing registrations from NUL fields', () => {
+	const raw = [
+		'worktree /tmp/repo',
+		'HEAD 1111111111111111111111111111111111111111',
+		'branch refs/heads/main',
+		'',
+		'worktree /tmp/wt with space',
+		'HEAD 2222222222222222222222222222222222222222',
+		'detached',
+		'',
+		'worktree /tmp/old',
+		'HEAD 3333333333333333333333333333333333333333',
+		'branch refs/heads/old',
+		'locked maintenance',
+		'prunable gitdir file points to non-existent location',
+		'',
+	].join('\0')
+	const rows = parseWorktreeList(raw, '/tmp/wt with space')
+	assert.equal(rows.length, 3)
+	assert.equal(rows[0].primary, true)
+	assert.equal(rows[0].current, false)
+	assert.equal(rows[0].branch, 'main')
+	assert.equal(rows[0].name, 'repo')
+	assert.equal(rows[1].detached, true)
+	assert.equal(rows[1].branch, null)
+	assert.equal(rows[1].current, true)
+	assert.equal(rows[1].name, 'wt with space')
+	assert.equal(rows[2].primary, false)
+	assert.equal(rows[2].locked, true)
+	assert.equal(rows[2].lockReason, 'maintenance')
+	assert.equal(rows[2].prunable, true)
+	assert.match(rows[2].pruneReason, /non-existent/u)
 })
 
 test('containedPath refuses anything outside the work tree', () => {
@@ -336,6 +396,86 @@ test('branches lists the current branch and checkout switches', async () => {
 		await assert.rejects(() => perform({ action: 'checkout', cwd: dir, name: '-x' }, SIGNAL), /分支名不合法/)
 	} finally {
 		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+test('linked worktrees share one repository but keep their own status and index', async () => {
+	const { parent, dir, linked } = await worktreeRepository()
+	try {
+		const mainStatus = await perform({ action: 'status', cwd: dir }, SIGNAL)
+		const linkedStatus = await perform({ action: 'status', cwd: linked }, SIGNAL)
+		assert.equal(linkedStatus.repo, true)
+		assert.equal(linkedStatus.branch, 'feat/linked')
+		assert.equal(realpathSync(linkedStatus.root), realpathSync(linked))
+		assert.equal(realpathSync(linkedStatus.commonDir), realpathSync(join(dir, '.git')))
+		assert.equal(realpathSync(mainStatus.commonDir), realpathSync(join(dir, '.git')))
+
+		// A file changed in the linked worktree belongs to that checkout only.
+		await writeFile(join(linked, 'tracked.txt'), 'one\ntwo\n')
+		await writeFile(join(linked, 'only-linked.txt'), 'new\n')
+		const linkedChanges = await perform({ action: 'status', cwd: linked, force: true }, SIGNAL)
+		assert.deepEqual(linkedChanges.changes.map((entry) => entry.path), ['tracked.txt'])
+		assert.deepEqual(linkedChanges.untracked.map((entry) => entry.path), ['only-linked.txt'])
+		const mainChanges = await perform({ action: 'status', cwd: dir, force: true }, SIGNAL)
+		assert.equal(mainChanges.counts.changes, 0)
+		assert.equal(mainChanges.counts.untracked, 0)
+
+		// Staging writes that checkout's index and leaves the main index alone.
+		await perform({ action: 'stage', cwd: linked, paths: ['tracked.txt'] }, SIGNAL)
+		const linkedStaged = await perform({ action: 'status', cwd: linked, force: true }, SIGNAL)
+		assert.deepEqual(linkedStaged.staged.map((entry) => entry.path), ['tracked.txt'])
+		const mainAfterStage = await perform({ action: 'status', cwd: dir, force: true }, SIGNAL)
+		assert.equal(mainAfterStage.counts.staged, 0)
+
+		// The list names both worktrees, marks the asked-about one current and
+		// reports the main worktree first.
+		const listed = await perform({ action: 'worktrees', cwd: linked }, SIGNAL)
+		assert.equal(listed.repo, true)
+		assert.equal(realpathSync(listed.root), realpathSync(linked))
+		assert.equal(listed.worktrees.length, 2)
+		assert.equal(listed.worktrees[0].primary, true)
+		const current = listed.worktrees.find((entry) => entry.current === true)
+		assert.equal(realpathSync(current.path), realpathSync(linked))
+		assert.equal(current.branch, 'feat/linked')
+		assert.equal(current.exists, true)
+		const mainRow = listed.worktrees.find((entry) => entry.primary === true)
+		assert.equal(realpathSync(mainRow.path), realpathSync(dir))
+		assert.equal(mainRow.current, false)
+	} finally {
+		await rm(parent, { recursive: true, force: true })
+	}
+})
+
+test('branches report the worktree holding a checkout and checkout maps branch-in-use', async () => {
+	const { parent, dir, linked } = await worktreeRepository()
+	try {
+		const branches = await perform({ action: 'branches', cwd: dir }, SIGNAL)
+		const linkedBranch = branches.local.find((branch) => branch.name === 'feat/linked')
+		assert.ok(linkedBranch !== undefined, 'the linked worktree branch is listed')
+		assert.equal(linkedBranch.current, false)
+		assert.equal(realpathSync(linkedBranch.worktree), realpathSync(linked))
+		const mainBranch = branches.local.find((branch) => branch.name === 'main')
+		assert.equal(mainBranch.current, true)
+		assert.equal(realpathSync(mainBranch.worktree), realpathSync(dir))
+
+		// checkout refuses a branch held elsewhere; the refusal names that worktree
+		// so the browser can offer to switch the panel instead of showing raw Git.
+		await assert.rejects(
+			() => perform({ action: 'checkout', cwd: dir, name: 'feat/linked' }, SIGNAL),
+			(error) => {
+				assert.equal(error.code, 'branch-in-use')
+				assert.equal(error.details.branch, 'feat/linked')
+				assert.equal(realpathSync(error.details.worktree), realpathSync(linked))
+				return true
+			},
+		)
+
+		// A free branch can still be checked out from the linked worktree.
+		execFileSync('git', ['-C', dir, 'branch', 'free'], { encoding: 'utf8' })
+		const switched = await perform({ action: 'checkout', cwd: linked, name: 'free' }, SIGNAL)
+		assert.equal(switched.status.branch, 'free')
+	} finally {
+		await rm(parent, { recursive: true, force: true })
 	}
 })
 

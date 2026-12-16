@@ -1,0 +1,11 @@
+{
+  "model": "qzsy/gemini-nano-banana-3-c",
+  "size": "16:9",
+  "resolution": "2K",
+  "promptFile": "prompts/00-cover.md",
+  "referenceImages": [],
+  "output": "assets/00-cover.jpg",
+  "mime": "image/jpeg",
+  "seconds": 28,
+  "at": "2026-12-16T08:43:46.490Z"
+}
