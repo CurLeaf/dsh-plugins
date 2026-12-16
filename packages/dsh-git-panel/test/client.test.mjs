@@ -862,6 +862,42 @@ test('a row with three remote refs collapses them into one counted cloud', () =>
 	assert.equal(rendered[1].children[0].children[0], '3')
 })
 
+test('a graph page appends lazily and does not repeat commits a moved history returned again', () => {
+	const { plugin } = loadClient()
+	const current = {
+		upstream: 'origin/main',
+		commits: [{ hash: 'c' }, { hash: 'b' }],
+		skip: 0,
+		hasMore: true,
+	}
+	const page = {
+		root: '/repo',
+		commits: [{ hash: 'b' }, { hash: 'a' }],
+		skip: 2,
+		hasMore: false,
+	}
+	const merged = plugin.__test.mergeGraphPage(current, page)
+	assert.deepEqual(Array.from(merged.value.commits, (commit) => commit.hash), ['c', 'b', 'a'])
+	assert.equal(merged.added, 2, 'the offset advances by the page length, not by the unique rows')
+	assert.equal(merged.value.hasMore, false)
+	assert.equal(merged.value.skip, 2)
+	assert.equal(merged.value.upstream, 'origin/main')
+	assert.equal(merged.value.root, '/repo')
+
+	const { GraphFooter } = plugin.__test
+	const more = GraphFooter({ t: (key) => key, loadingMore: false, hasMore: true, count: 60, onLoadMore: () => {} })
+	assert.equal(more.type, 'button')
+	assert.equal(more.props.className, 'gp-graph-more')
+	const loading = GraphFooter({ t: (key) => key, loadingMore: true, hasMore: true, count: 60, onLoadMore: () => {} })
+	assert.equal(loading.props.className, 'gp-graph-more is-loading')
+	const end = GraphFooter({ t: (key) => key, loadingMore: false, hasMore: false, count: 60, onLoadMore: () => {} })
+	assert.equal(end.props.className, 'gp-graph-more is-end')
+	const short = GraphFooter({ t: (key) => key, loadingMore: false, hasMore: false, count: 5, onLoadMore: () => {} })
+	assert.equal(short, null, 'a single-page history needs no footer at all')
+	assert.equal(plugin.__test.messages.zh['graph.loadMore'], '加载更多提交')
+	assert.equal(plugin.__test.messages.en['graph.loadMore'], 'Load more commits')
+})
+
 test('fileAddress builds a session file address that survives spaces and drive letters', () => {
 	const { plugin } = loadClient()
 	// An absolute path rides the session scope with its leading separator kept:

@@ -169,7 +169,12 @@ test('布局：改动区 flex-1 + 可拖分隔条 + 定高分支图面板', () =
 	assert.match(src, /\.gp-changes\{[^}]*flex:1/, '改动区自适应剩余高度')
 	assert.match(src, /\.gp-resizer\{[^}]*cursor:row-resize/, '分隔条可上下拖')
 	assert.match(src, /\.gp-graph-panel\{[^}]*flex:none/, '分支图面板不参与 flex 伸缩')
-	assert.match(src, /height: `\$\{graphHeight\}px`/, '面板高度来自可拖状态')
+	assert.match(src, /DEFAULT_GRAPH_HEIGHT_RATIO = 0\.37/, '默认分支图高度按面板占比')
+	assert.match(
+		src,
+		/height: graphHeight === undefined \? DEFAULT_GRAPH_HEIGHT : `\$\{graphHeight\}px`/,
+		'默认占比与拖拽后的像素高度共存',
+	)
 	assert.equal(src.includes('gp-graph-shadow'), false, '不再用背景色阴影切断交叉线')
 })
 
@@ -185,52 +190,18 @@ test('密集车道：节点随车道间距收缩，不压到邻道', () => {
 	assert.ok(shapes.node.radius * 2 <= laneWidth + 0.01, '节点直径不得超过车道间距')
 })
 
-test('Find Issues 的提示词：空改动不出请求，有改动带文件与约束', () => {
-	const { buildReviewPrompt } = loadClient()
-
-	assert.equal(buildReviewPrompt({ cwd: '/repo', staged: [], changes: [], untracked: [] }), '')
-
-	const prompt = buildReviewPrompt({
-		cwd: '/repo/app',
-		branch: 'release/3.0.0',
-		staged: [{ path: 'src/a.js' }],
-		changes: [{ path: 'src/b.js' }],
-		untracked: [{ path: 'docs/c.md' }],
-	})
-	assert.match(prompt, /仓库：\/repo\/app/)
-	assert.match(prompt, /分支：release\/3\.0\.0/)
-	assert.match(prompt, /已暂存 1 · 未暂存 1 · 未跟踪 1/)
-	assert.match(prompt, /- \[已暂存\] src\/a\.js/)
-	assert.match(prompt, /- \[未跟踪\] docs\/c\.md/)
-	assert.match(prompt, /git -C \/repo\/app diff/)
-	assert.match(prompt, /不要修改文件/)
-	assert.match(prompt, /blocker \/ major \/ minor/)
-	assert.match(prompt, /未发现需要修的问题/)
-})
-
-test('Find Issues 的提示词：文件过多时截断并注明剩余数量', () => {
-	const { buildReviewPrompt } = loadClient()
-	const many = Array.from({ length: 45 }, (_v, i) => ({ path: `src/f${i}.js` }))
-	const prompt = buildReviewPrompt({ cwd: '/repo', staged: many, changes: [], untracked: [], limit: 40 })
-	assert.match(prompt, /另有 5 个文件，未列出/)
-	assert.equal(prompt.split('\n').filter((line) => line.startsWith('- [已暂存]')).length, 40)
-})
-
-test('折叠与吸附：审查区可折叠、分支图折叠后隐藏拖拽条并吸底', () => {
+test('折叠与吸附：分支图折叠后隐藏拖拽条并吸底', () => {
 	const src = readFileSync(CLIENT_PATH, 'utf8')
 
-	// 提示文案与两条 hover 分割线都不可再出现
-	assert.equal(src.includes('gp-review-hint'), false, '找问题下方的提示文案应已移除')
-	assert.equal(src.includes('review.hint'), false, '提示文案的 locale 键应已移除')
+	// 拖拽条的 hover 分割线不可再出现
 	assert.equal(src.includes('gp-resizer::before'), false, '拖拽条的 hover 分割线应已移除')
-	assert.equal(src.includes('gp-review::before'), false, '审查区上沿的分割线应已移除')
-
-	// 审查区标题行是折叠开关
-	assert.match(src, /className: 'gp-review-head',\s*\n\s*role: 'button'/, '审查区标题应为可点击开关')
-	assert.match(src, /expanded\.review === false \? null : h\('button'/, '折叠后隐藏「找问题」按钮')
 
 	// 分支图折叠：无内联高度（回到内容高度，作为最后一个 flex 子项吸底）、隐藏拖拽条
-	assert.match(src, /style: expanded\.graph === false \? null : \{ height: `\$\{graphHeight\}px` \}/, '折叠时不应保留固定高度')
+	assert.match(
+		src,
+		/style: expanded\.graph === false[\s\S]*?height: graphHeight === undefined \? DEFAULT_GRAPH_HEIGHT : `\$\{graphHeight\}px`/,
+		'折叠时不应保留高度',
+	)
 	assert.match(src, /expanded\.graph === false\s*\?\s*null\s*:\s*h\('div',\s*\{\s*className: 'gp-resizer'/, '折叠时应隐藏拖拽条')
 
 	// 拖到很矮就吸附

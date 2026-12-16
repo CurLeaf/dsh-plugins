@@ -75,6 +75,17 @@ window.__ModuleLoader__.load({
 		/** Short poll while the panel is visible: the work tree changes under it. */
 		/** The status poll: fast enough that a branch switched in a terminal lands. */
 		const POLL_MS = 4000
+		/**
+		 * Commits per graph page.
+		 *
+		 * This is a page, not a ceiling: the list asks the Host for the next
+		 * page when the reader scrolls near its end, so a history longer than
+		 * one page keeps loading without a fixed upper bound.
+		 */
+		const GRAPH_PAGE_SIZE = 60
+		/** Default share of the panel height; a dragged height is stored as pixels. */
+		const DEFAULT_GRAPH_HEIGHT_RATIO = 0.37
+		const DEFAULT_GRAPH_HEIGHT = `clamp(140px, ${Math.round(DEFAULT_GRAPH_HEIGHT_RATIO * 100)}%, 900px)`
 		/** Locale key per network verb, for the progress line under the graph header. */
 		const NETWORK_LABELS = {
 			fetch: 'status.fetching',
@@ -98,7 +109,7 @@ window.__ModuleLoader__.load({
 		/**
 		 * Horizontal budget of one lane canvas, in CSS pixels. Without it the
 		 * canvas is `16px + 12px × lanes` wide, which overflows a sidebar long
-		 * before the 400-commit ceiling is reached (59 lanes = 568px).
+		 * before a busy history's lane count is reached (59 lanes = 568px).
 		 */
 		const GRAPH_MAX_WIDTH = 260
 		/**
@@ -345,11 +356,6 @@ window.__ModuleLoader__.load({
 			'conflict.quote': '引用到对话',
 			'conflict.quoteHeader': 'Git 冲突：{path}（当前分支 {branch}）\n下面是一处冲突，请给出合并后的完整内容，并说明保留哪一边更合理。',
 			'conflict.quoted': '已把冲突引用到对话输入框',
-			'review.title': '智能审查',
-			'review.find': '找问题',
-			'review.empty': '没有可审查的改动',
-			'review.quoted': '已把审查请求发到输入框',
-			'review.copied': '已复制审查请求（输入框不可达）',
 			'conflict.copied': '输入框不可用，冲突片段已复制到剪贴板',
 			'commit.staged': '提交（已暂存）',
 			'commit.all': '提交全部改动',
@@ -368,7 +374,11 @@ window.__ModuleLoader__.load({
 			'graph.head': '当前分支',
 			'graph.empty': '还没有提交',
 			'graph.loading': '正在读取提交历史…',
-			'graph.truncated': '只显示最近 {count} 条',
+			'graph.loadMore': '加载更多提交',
+			'graph.loadingMore': '正在加载更早的提交…',
+			'graph.end': '已显示全部 {count} 条提交',
+			'graph.loadFailed': '提交历史没有加载出来：{message}',
+			'graph.retry': '重试',
 			'graph.openDiff': '查看这次提交的改动',
 			'graph.copy': '复制 hash',
 			'graph.copied': '已复制',
@@ -484,11 +494,6 @@ window.__ModuleLoader__.load({
 			'conflict.quote': 'Quote in chat',
 			'conflict.quoteHeader': 'Git conflict in {path} (branch {branch}).\nBelow is one conflicted hunk; return the fully merged content and say which side to keep.',
 			'conflict.quoted': 'Quoted into the chat input',
-			'review.title': 'Agent review',
-			'review.find': 'Find issues',
-			'review.empty': 'Nothing to review',
-			'review.quoted': 'Review request sent to the input',
-			'review.copied': 'Review request copied (input unreachable)',
 			'conflict.copied': 'Chat input unavailable — the hunk is on your clipboard',
 			'commit.staged': 'Commit staged',
 			'commit.all': 'Commit all changes',
@@ -507,7 +512,11 @@ window.__ModuleLoader__.load({
 			'graph.head': 'Current branch',
 			'graph.empty': 'No commits yet',
 			'graph.loading': 'Reading history…',
-			'graph.truncated': 'Showing the newest {count}',
+			'graph.loadMore': 'Load more commits',
+			'graph.loadingMore': 'Loading older commits…',
+			'graph.end': 'All {count} commits shown',
+			'graph.loadFailed': 'Could not read history: {message}',
+			'graph.retry': 'Retry',
 			'graph.openDiff': 'See what this commit changed',
 			'graph.copy': 'Copy hash',
 			'graph.copied': 'Copied',
@@ -701,21 +710,10 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-root ::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,#3b3b40);border-radius:999px;border:2px solid transparent;background-clip:content-box}
 .gp-root ::-webkit-scrollbar-thumb:hover{background:var(--dsw-alias-scrollbar-hover-l2,#4a4a50);background-clip:content-box}
 
-.gp-changes,.gp-graph-list,.gp-diff-body{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
-
-/* --- review --------------------------------------------------------------- */
-.gp-review{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 12px 6px}
-.gp-review-head{display:flex;align-items:center;gap:6px;align-self:flex-start;height:24px;font-size:11px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--gp-label-3);cursor:pointer;user-select:none;padding:0 6px;margin-left:-6px;border-radius:var(--gp-radius-s);transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
-.gp-review-head:hover{background:var(--gp-hover);color:var(--gp-label-2)}
-.gp-review-head:focus-visible{outline:none;box-shadow:var(--gp-ring)}
-.gp-review-btn{width:100%;height:28px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:.5px solid var(--gp-separator);border-radius:var(--gp-radius-s);background:transparent;color:var(--gp-label-2);font:inherit;font-size:12px;font-weight:560;cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease),border-color .12s var(--gp-ease)}
-.gp-review-btn:hover:not(:disabled){background:var(--gp-hover);border-color:var(--gp-label-4);color:var(--gp-label)}
-.gp-review-btn:active:not(:disabled){transform:scale(.995)}
-.gp-review-btn:disabled{opacity:1;border-color:var(--gp-hairline);color:var(--gp-label-4);background:transparent;cursor:default}
-.gp-review-btn svg{width:14px;height:14px;flex:none}
+.gp-changes,.gp-graph-list,.gp-diff-body{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
 
 /* --- changes -------------------------------------------------------------- */
-.gp-changes{flex:1;min-height:90px;padding:2px 0 6px;display:flex;flex-direction:column}
+.gp-changes{flex:1;min-height:90px;padding:2px 0 8px;display:flex;flex-direction:column}
 .gp-section{flex:none}
 .gp-section-empty{flex:1;display:flex;flex-direction:column;min-height:0}
 /* Clean work tree: a centred, quiet state instead of a lonely line of text
@@ -726,7 +724,12 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-empty-title{font-size:12.5px;font-weight:560;letter-spacing:-.006em;color:var(--gp-label-2)}
 .gp-empty-hint{font-size:11px;line-height:1.5;color:var(--gp-label-4)}
 .gp-section-head{display:flex;align-items:center;gap:2px;padding:0 6px;height:30px}
-.gp-section-head-graph{height:32px;padding:0 6px 0 4px;border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);gap:2px}
+/* Group titles stay at the top of the change list while its rows scroll
+   underneath: the glass picks up the card surface behind them, and the
+   hairline keeps two groups apart without adding a full separator row. */
+.gp-changes .gp-section-head{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--gp-surface) 92%,transparent);backdrop-filter:saturate(160%) blur(12px);-webkit-backdrop-filter:saturate(160%) blur(12px)}
+.gp-section + .gp-section > .gp-section-head{border-top:.5px solid var(--gp-hairline)}
+.gp-section-head-graph{height:34px;padding:0 6px 0 4px;border-top:0;border-bottom:.5px solid var(--gp-hairline);gap:2px}
 .gp-section-toggle{display:flex;align-items:center;gap:6px;min-width:0;height:24px;padding:0 6px;border-radius:var(--gp-radius-s);cursor:pointer;user-select:none;color:inherit;background:transparent;transition:background .12s var(--gp-ease)}
 .gp-section-toggle:hover{background:var(--gp-hover)}
 .gp-section-toggle:focus-visible{outline:none;box-shadow:var(--gp-ring)}
@@ -751,7 +754,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-progress-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gp-progress-time{margin-left:auto;flex:none;font-family:var(--gp-mono);font-size:10px;font-variant-numeric:tabular-nums;color:var(--gp-label-3)}
 
-.gp-row{display:flex;align-items:center;gap:6px;height:28px;margin:0 4px;padding:0 6px 0 8px;border-radius:6px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
+.gp-row{display:flex;align-items:center;gap:6px;height:30px;margin:0 4px;padding:0 6px 0 8px;border-radius:7px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
 .gp-row:hover{background:var(--gp-hover)}
 .gp-row:active{background:var(--gp-press)}
 .gp-row:focus-visible{outline:none;box-shadow:var(--gp-ring)}
@@ -796,7 +799,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-btn-busy,.gp-btn-busy:disabled{color:var(--gp-accent);opacity:1;cursor:progress}
 .gp-btn-busy:hover:not(:disabled){background:transparent}
 
-.gp-primary{height:28px;padding:0 12px;border-radius:6px;border:none;background:var(--gp-accent);color:var(--gp-accent-ink);font:inherit;font-size:12px;font-weight:560;letter-spacing:-.01em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .12s var(--gp-ease),transform .08s var(--gp-ease)}
+.gp-primary{height:30px;padding:0 12px;border-radius:7px;border:none;background:var(--gp-accent);color:var(--gp-accent-ink);font:inherit;font-size:12px;font-weight:560;letter-spacing:-.01em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .12s var(--gp-ease),transform .08s var(--gp-ease)}
 .gp-primary:hover:not(:disabled){background:var(--gp-accent-hover)}
 .gp-primary:active:not(:disabled){transform:scale(.99)}
 .gp-primary:focus-visible{outline:none;box-shadow:var(--gp-ring),0 0 0 1px var(--gp-bg)}
@@ -804,26 +807,25 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-primary svg{width:14px;height:14px;flex:none}
 
 /* --- commit box ----------------------------------------------------------- */
-.gp-compose{flex:none;display:flex;flex-direction:column;gap:6px;padding:10px 12px 8px;border-bottom:.5px solid var(--gp-hairline)}
+.gp-compose{flex:none;display:flex;flex-direction:column;gap:7px;padding:10px 10px 9px;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 2%,transparent)}
 .gp-input{box-sizing:border-box;width:100%;min-height:34px;max-height:140px;resize:none;field-sizing:content;padding:8px 10px;border-radius:8px;border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 4%,transparent);color:var(--gp-label);font:inherit;font-size:12.5px;line-height:1.45;outline:none;transition:border-color .12s var(--gp-ease),box-shadow .12s var(--gp-ease),background .12s var(--gp-ease)}
 .gp-input::placeholder{color:var(--gp-label-4)}
 .gp-input:hover{border-color:var(--gp-separator)}
 .gp-input:focus{border-color:color-mix(in srgb,var(--gp-accent) 60%,transparent);box-shadow:var(--gp-ring);background:color-mix(in srgb,var(--gp-label) 7%,transparent)}
 .gp-input-wrap{position:relative;display:flex}
-.gp-input-wrap .gp-input{padding-right:34px}
-.gp-input-ai{position:absolute;top:6px;right:6px;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;border-radius:var(--gp-radius-s);background:transparent;color:var(--gp-label-4);cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
-.gp-input-ai:hover:not(:disabled){background:var(--gp-hover);color:var(--gp-label-2)}
-.gp-input-ai:focus-visible{outline:none;box-shadow:var(--gp-ring)}
-.gp-input-ai:disabled{opacity:.32;cursor:default}
-.gp-input-ai svg{width:14px;height:14px;flex:none}
-.gp-actions{display:flex;align-items:center;gap:6px}
-/* The primary action shares the row with the panel's overflow menu. */
-.gp-actions .gp-primary{flex:1;min-width:0}
-.gp-actions .gp-menu-trigger{flex:none;width:28px;height:28px;border:.5px solid var(--gp-hairline);border-radius:6px;color:var(--gp-label-2)}
+/* The commit action lives inside the message box: room on the right keeps
+   text clear of the draft glyph above and the commit glyph below. */
+.gp-input-wrap .gp-input{padding:8px 34px 34px 10px}
+.gp-input-tools{position:absolute;top:5px;right:5px;display:flex;align-items:center;gap:2px;z-index:1}
+.gp-input-tool,.gp-input-submit{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;border-radius:var(--gp-radius-s);background:transparent;color:var(--gp-label-4);cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
+.gp-input-tool:hover:not(:disabled),.gp-input-submit:hover:not(:disabled){background:var(--gp-hover);color:var(--gp-label-2)}
+.gp-input-tool:focus-visible,.gp-input-submit:focus-visible{outline:none;box-shadow:var(--gp-ring)}
+.gp-input-tool:disabled,.gp-input-submit:disabled{opacity:.32;cursor:default}
+.gp-input-tool svg,.gp-input-submit svg{width:14px;height:14px;flex:none}
+.gp-input-submit{position:absolute;right:5px;bottom:5px;z-index:1}
 /* The header switch: a plain icon button, matching the header's other utilities. */
 .gp-toggle{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--gp-label-2);cursor:pointer}
 .gp-toggle:hover,.gp-toggle[aria-pressed="true"]{background:var(--gp-hover)}
-.gp-primary-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* --- branch chip + popover menu ------------------------------------------- */
 .gp-menu-wrap{position:relative;display:inline-flex;min-width:0}
@@ -851,14 +853,17 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-menu-check svg{color:currentColor}
 
 /* --- graph ---------------------------------------------------------------- */
-.gp-resizer{flex:none;position:relative;height:10px;margin:-3px 0;cursor:row-resize;background:transparent;user-select:none;touch-action:none}
-.gp-resizer:after{content:"";position:absolute;left:50%;top:50%;width:38px;height:3px;margin:-1.5px 0 0 -19px;border-radius:2px;background:var(--gp-separator);opacity:0;transition:opacity .15s var(--gp-ease)}
+.gp-resizer{flex:none;position:relative;height:10px;cursor:row-resize;background:transparent;user-select:none;touch-action:none}
+.gp-resizer:before{content:"";position:absolute;left:0;right:0;top:50%;height:.5px;background:var(--gp-hairline);pointer-events:none}
+.gp-resizer:after{content:"";position:absolute;left:50%;top:50%;width:38px;height:3px;margin:-1.5px 0 0 -19px;border-radius:2px;background:var(--gp-label-4);opacity:0;transition:opacity .15s var(--gp-ease)}
 .gp-resizer:hover:after,.gp-resizer:active:after{opacity:1}
 .gp-graph-panel{flex:none;display:flex;flex-direction:column;min-height:0;position:relative;overflow:visible}
-.gp-graph-list{flex:1;min-height:0;padding:2px 0 4px}
+.gp-graph-panel[data-collapsed] .gp-section-head-graph{border-top:.5px solid var(--gp-hairline)}
+.gp-graph-list{flex:1;min-height:0;padding:4px 0 6px}
 .gp-graph{position:relative}
-.gp-graph-row{display:flex;align-items:center;gap:6px;min-height:36px;margin:0 4px;padding:0 6px;border-radius:6px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
+.gp-graph-row{display:flex;align-items:center;gap:6px;min-height:36px;margin:0 4px;padding:0 6px;border-radius:7px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
 .gp-graph-row:hover{background:var(--gp-hover)}
+.gp-graph-row:active{background:var(--gp-press)}
 .gp-graph-row:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-graph-row.selected{background:var(--gp-accent-soft);box-shadow:inset 2px 0 0 var(--gp-accent)}
 .gp-graph-canvas{flex:none;display:block;overflow:visible;transition:filter .15s var(--gp-ease)}
@@ -894,6 +899,23 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-detail-file{display:flex;align-items:center;gap:7px;height:24px;padding:0 4px;border-radius:5px;font-size:11px;color:var(--gp-label-2)}
 .gp-detail-file:hover{background:var(--gp-hover)}
 .gp-detail-file .gp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* The lazy-load foot: one quiet row at the end of the graph. It names the
+   page still coming, or offers the click when a short pane never scrolls. */
+.gp-graph-more{display:flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;width:calc(100% - 16px);min-height:32px;margin:4px 8px 2px;padding:6px 10px;border:0;border-radius:7px;background:transparent;color:var(--gp-label-3);font:inherit;font-size:11px;line-height:1.4;text-align:center;cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease)}
+button.gp-graph-more:hover{background:var(--gp-hover);color:var(--gp-label-2)}
+button.gp-graph-more:focus-visible{outline:none;box-shadow:var(--gp-ring)}
+.gp-graph-more.is-loading,.gp-graph-more.is-end,.gp-graph-more.is-error{cursor:default}
+.gp-graph-more.is-loading{color:var(--gp-label-3)}
+.gp-graph-more.is-end{color:var(--gp-label-4);font-size:10.5px}
+.gp-graph-more.is-error,.gp-graph-load-error{flex-wrap:wrap;color:var(--gp-label-2)}
+.gp-graph-more-text{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.gp-graph-retry{flex:none;height:24px;padding:0 9px;border:.5px solid var(--gp-separator);border-radius:6px;background:transparent;color:var(--gp-label-2);font:inherit;font-size:11px;cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease),border-color .12s var(--gp-ease)}
+.gp-graph-retry:hover{background:var(--gp-hover);border-color:var(--gp-label-4);color:var(--gp-label)}
+.gp-graph-retry:focus-visible{outline:none;box-shadow:var(--gp-ring)}
+.gp-graph-load-error{display:flex;flex-direction:column;align-items:center;gap:9px}
+.gp-chevron-down{transform:rotate(90deg)}
+button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1px)}
 
 /* --- status note / error / toast ------------------------------------------ */
 .gp-note{padding:18px 14px;color:var(--gp-label-3);font-size:11.5px;text-align:center;line-height:1.5}
@@ -1207,51 +1229,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 			}
 			if (start === -1 || end === -1 || end < start) return lines.slice(0, 40).join('\n')
 			return lines.slice(start, end + 1).join('\n')
-		}
-
-		/**
-		 * Build the review request the "Find Issues" button sends to the composer.
-		 *
-		 * The prompt asks the agent to read the diff itself rather than pasting it:
-		 * a working tree can be megabytes, and the conversation input is only a draft.
-		 * @param {object} input - repo facts.
-		 * @returns {string} prompt text, empty when there is nothing to review.
-		 */
-		function buildReviewPrompt(input) {
-			const cwd = String(input?.cwd ?? '')
-			const branch = String(input?.branch ?? 'HEAD')
-			const staged = Array.isArray(input?.staged) ? input.staged : []
-			const changes = Array.isArray(input?.changes) ? input.changes : []
-			const untracked = Array.isArray(input?.untracked) ? input.untracked : []
-			const limit = Number.isInteger(input?.limit) ? input.limit : 40
-			const all = [
-				...staged.map((entry) => `- [已暂存] ${entry.path}`),
-				...changes.map((entry) => `- [未暂存] ${entry.path}`),
-				...untracked.map((entry) => `- [未跟踪] ${entry.path}`),
-			]
-			if (all.length === 0) return ''
-			const shown = all.slice(0, limit)
-			const more = all.length > shown.length ? `\n- …另有 ${all.length - shown.length} 个文件，未列出` : ''
-			const head = [
-				'请审查当前工作区的本地改动，找出**真实存在的问题**，不要做风格偏好评审。',
-				'',
-				`仓库：${cwd}`,
-				`分支：${branch}（对比基线：该分支的 HEAD）`,
-				`改动：已暂存 ${staged.length} · 未暂存 ${changes.length} · 未跟踪 ${untracked.length}`,
-				'',
-				'改动文件：',
-				...shown,
-			].join('\n') + more
-			const rules = [
-				'',
-				'做法要求：',
-				`1. 先读真实内容：\`git -C ${cwd} diff\`、\`git -C ${cwd} diff --staged\`；未跟踪文件直接读文件。不要凭文件名猜。`,
-				'2. 只报能给出证据的问题：正确性 bug、边界条件、空值、资源泄漏、并发与竞态、错误处理缺失、安全（注入/路径穿越/凭据）、向后兼容破坏、明确的性能回退。',
-				'3. 每条按这个格式输出：`[级别] 文件:行 — 问题一句话`，下一行给「触发条件」与「建议修法」。级别只用 blocker / major / minor。',
-				'4. 不要修改文件、不要提交、不要跑破坏性命令；这一步只出结论。',
-				'5. 没问题就直说「未发现需要修的问题」，并列出实际看过的文件；不要为凑数编造。',
-			].join('\n')
-			return `${head}\n${rules}`
 		}
 
 		function fileAddress(sessionId, root, path) {
@@ -2210,14 +2187,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 				h('path', { d: 'M12 17h.01' }),
 			)
 		const ChatIcon = () => lucide(16, h('path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }))
-		/** The panel's overflow menu, Lucide ellipsis. */
-		const MoreIcon = () =>
-			lucide(
-				16,
-				h('circle', { cx: 12, cy: 12, r: 1 }),
-				h('circle', { cx: 19, cy: 12, r: 1 }),
-				h('circle', { cx: 5, cy: 12, r: 1 }),
-			)
 		const SparkleIcon = () =>
 			lucide(
 				16,
@@ -2448,6 +2417,181 @@ body:not([data-ds-dark-theme]) .gp-root{
 			)
 
 			return { value, error, loading, refresh, replace }
+		}
+
+		/**
+		 * Fold one graph page into the rows already on screen.
+		 *
+		 * A page is identified by the Host's `skip`; the commits themselves are
+		 * appended and de-duplicated by hash, because a ref may move between two
+		 * page reads and `skip` would otherwise repeat one commit. The merged
+		 * payload keeps the Host's newest `skip`/`all` metadata and the list's
+		 * `hasMore` flag.
+		 * @param {object | undefined} current - payload rendered so far.
+		 * @param {object} page - one Host graph answer.
+		 * @returns {{value: object, added: number}} merged payload and page length.
+		 */
+		function mergeGraphPage(current, page) {
+			const currentCommits = Array.isArray(current?.commits) ? current.commits : []
+			const nextCommits = Array.isArray(page?.commits) ? page.commits : []
+			const seen = new Set()
+			for (const commit of currentCommits) {
+				if (typeof commit?.hash === 'string' && commit.hash !== '') seen.add(commit.hash)
+			}
+			const commits = [...currentCommits]
+			for (const commit of nextCommits) {
+				const hash = typeof commit?.hash === 'string' ? commit.hash : ''
+				if (hash !== '') {
+					if (seen.has(hash)) continue
+					seen.add(hash)
+				}
+				commits.push(commit)
+			}
+			const hasMore = page?.hasMore === true
+			return {
+				value: {
+					...(current ?? {}),
+					...(page ?? {}),
+					commits,
+					hasMore,
+				},
+				added: nextCommits.length,
+			}
+		}
+
+		/**
+		 * Read a commit graph lazily, one page at a time.
+		 *
+		 * The first page is requested when the panel (or its filter) changes.
+		 * `loadMore` asks for the next slice with `skip` and appends it; the rows
+		 * already on screen stay visible while that request runs. A filter switch,
+		 * a new Session repository, or a write that moved a ref starts a new
+		 * generation — the old rows are cleared and any in-flight page is aborted
+		 * or ignored, so an older answer can never land on the new history.
+		 * @param {string | undefined} cwd - repository directory.
+		 * @param {object} [options] - `all`, `enabled` and `version`.
+		 * @returns {{value: object|undefined, error: Error|undefined, loading: boolean, loadingMore: boolean, hasMore: boolean, loadMore: Function}} state and loader.
+		 */
+		function useGraphFeed(cwd, options = {}) {
+			const { all = false, enabled = true, version = 0 } = options
+			const [value, setValue] = useState(undefined)
+			const [error, setError] = useState(undefined)
+			const [loading, setLoading] = useState(false)
+			const [loadingMore, setLoadingMore] = useState(false)
+			const valueRef = useRef(undefined)
+			const feedRef = useRef({ generation: 0, loaded: 0, hasMore: false, busy: false })
+			const controllersRef = useRef(new Set())
+
+			/** Abort every request this hook started. */
+			const abortRequests = useCallback(() => {
+				for (const controller of controllersRef.current) controller.abort()
+				controllersRef.current.clear()
+			}, [])
+
+			useEffect(
+				() => () => {
+					feedRef.current = {
+						...feedRef.current,
+						generation: feedRef.current.generation + 1,
+						hasMore: false,
+						busy: false,
+					}
+					abortRequests()
+				},
+				[abortRequests],
+			)
+
+			useEffect(() => {
+				abortRequests()
+				const generation = feedRef.current.generation + 1
+				const feed = { generation, loaded: 0, hasMore: false, busy: false }
+				feedRef.current = feed
+				valueRef.current = undefined
+				setValue(undefined)
+				setError(undefined)
+				setLoadingMore(false)
+				if (enabled !== true || cwd === undefined || cwd === '') {
+					setLoading(false)
+					return undefined
+				}
+				const controller = new AbortController()
+				controllersRef.current.add(controller)
+				feed.busy = true
+				setLoading(true)
+				call('graph', { cwd, all: all === true, limit: GRAPH_PAGE_SIZE, skip: 0 }, controller.signal)
+					.then((page) => {
+						if (feedRef.current !== feed) return
+						const commits = Array.isArray(page?.commits) ? page.commits : []
+						const hasMore = page?.hasMore === true
+						const next = { ...(page ?? {}), commits, hasMore }
+						feed.loaded = commits.length
+						feed.hasMore = hasMore
+						feed.busy = false
+						valueRef.current = next
+						setValue(next)
+						setError(undefined)
+					})
+					.catch((failure) => {
+						if (controller.signal.aborted || feedRef.current !== feed) return
+						feed.busy = false
+						setError(failure)
+					})
+					.finally(() => {
+						controllersRef.current.delete(controller)
+						if (feedRef.current !== feed) return
+						setLoading(false)
+					})
+				return () => {
+					controller.abort()
+					controllersRef.current.delete(controller)
+					if (feedRef.current === feed) {
+						feedRef.current = { ...feed, generation: feed.generation + 1, hasMore: false, busy: false }
+					}
+				}
+			}, [abortRequests, all, cwd, enabled, version])
+
+			const loadMore = useCallback(async () => {
+				const feed = feedRef.current
+				if (enabled !== true || cwd === undefined || cwd === '' || feed.hasMore !== true || feed.busy === true) return
+				const controller = new AbortController()
+				controllersRef.current.add(controller)
+				feed.busy = true
+				setError(undefined)
+				setLoadingMore(true)
+				try {
+					const page = await call(
+						'graph',
+						{ cwd, all: all === true, limit: GRAPH_PAGE_SIZE, skip: feed.loaded },
+						controller.signal,
+					)
+					if (feedRef.current !== feed) return
+					const merged = mergeGraphPage(valueRef.current, page)
+					const hasMore = page?.hasMore === true
+					const next = { ...merged.value, hasMore }
+					feed.loaded += merged.added
+					feed.hasMore = hasMore
+					feed.busy = false
+					valueRef.current = next
+					setValue(next)
+					setError(undefined)
+				} catch (failure) {
+					if (controller.signal.aborted || feedRef.current !== feed) return
+					feed.busy = false
+					setError(failure)
+				} finally {
+					controllersRef.current.delete(controller)
+					if (feedRef.current === feed) setLoadingMore(false)
+				}
+			}, [all, cwd, enabled])
+
+			return {
+				value,
+				error,
+				loading,
+				loadingMore,
+				hasMore: value?.hasMore === true,
+				loadMore,
+			}
 		}
 
 		/* ------------------------------------------------------------------ */
@@ -2881,19 +3025,16 @@ body:not([data-ds-dark-theme]) .gp-root{
 		/* ------------------------------------------------------------------ */
 
 		/**
-		 * The commit box: message field, the Commit button and the panel's menu.
+		 * The commit box: message field, the draft button and the Commit button.
 		 *
 		 * The placeholder names the branch the commit will land on, and the button
-		 * keeps its disabled look while there is nothing to commit. The menu beside
-		 * it carries the panel's own switches, which read in the panel they act on.
+		 * keeps its disabled look while there is nothing to commit. Both controls
+		 * are plain Lucide icon buttons, the same weight as the rest of the panel.
 		 * @param {object} props - slot props.
 		 * @returns {object} the box.
 		 */
 		function CommitBox({ t, status, busy, onCommit }) {
 			const [message, setMessage] = useState('')
-			const [menuOpen, setMenuOpen] = useState(false)
-			const menuRef = useRef(null)
-			const asideOn = useAsideEnabled()
 			const counts = status?.counts ?? {}
 			const staged = counts.staged ?? 0
 			const changed = staged + (counts.changes ?? 0) + (counts.untracked ?? 0) + (counts.conflicts ?? 0)
@@ -2925,22 +3066,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 
 			const placeholder = fill(t('commit.placeholder'), { mod: MOD_LABEL, branch })
 
-			useEffect(() => {
-				if (!menuOpen) return undefined
-				const onDown = (event) => {
-					if (menuRef.current !== null && !menuRef.current.contains(event.target)) setMenuOpen(false)
-				}
-				const onKey = (event) => {
-					if (event.key === 'Escape') setMenuOpen(false)
-				}
-				document.addEventListener('mousedown', onDown)
-				document.addEventListener('keydown', onKey)
-				return () => {
-					document.removeEventListener('mousedown', onDown)
-					document.removeEventListener('keydown', onKey)
-				}
-			}, [menuOpen])
-
 			return h(
 				'div',
 				{ className: 'gp-compose' },
@@ -2961,53 +3086,33 @@ body:not([data-ds-dark-theme]) .gp-root{
 							}
 						},
 					}),
-					h('button', { type: 'button', className: 'gp-input-ai', title: t('commit.draft'), disabled: busy || idle, onClick: draft }, h(SparkleIcon, null)),
-				),
-				h(
-					'div',
-					{ className: 'gp-actions' },
-					h(
-						'button',
-						{ type: 'button', className: 'gp-primary', title: t('commit.sync'), disabled: busy || idle || blocked, onClick: () => submit() },
-						busy ? h('span', { className: 'gp-spinner' }) : h(CheckIcon, null),
-						h('span', { className: 'gp-primary-label' }, merging ? t('commit.continue') : t('commit.button')),
-					),
 					h(
 						'div',
-						{ className: 'gp-menu-wrap', ref: menuRef },
+						{ className: 'gp-input-tools' },
 						h(
 							'button',
 							{
 								type: 'button',
-								className: 'gp-btn gp-menu-trigger',
-								title: t('panel.toggle'),
-								'aria-haspopup': 'menu',
-								'aria-expanded': menuOpen === true,
-								onClick: () => setMenuOpen((value) => !value),
+								className: 'gp-input-tool',
+								title: t('commit.draft'),
+								'aria-label': t('commit.draft'),
+								disabled: busy || idle,
+								onClick: draft,
 							},
-							h(MoreIcon, null),
+							h(SparkleIcon, null),
 						),
-						menuOpen
-							? h(
-									'div',
-									{ className: 'gp-menu', role: 'menu' },
-									h(
-										'button',
-										{
-											type: 'button',
-											role: 'menuitemcheckbox',
-											'aria-checked': asideOn === true,
-											onClick: () => {
-												if (asideOn) setAsideEnabled(false)
-												else openAside()
-												setMenuOpen(false)
-											},
-										},
-										h('span', null, t('panel.toggle')),
-										asideOn === true ? h('span', { className: 'gp-menu-check' }, h(CheckIcon, null)) : null,
-									),
-								)
-							: null,
+					),
+					h(
+						'button',
+						{
+							type: 'button',
+							className: 'gp-input-submit',
+							title: merging ? t('commit.continue') : t('commit.sync'),
+							'aria-label': merging ? t('commit.continue') : t('commit.sync'),
+							disabled: busy || idle || blocked,
+							onClick: () => submit(),
+						},
+						busy ? h('span', { className: 'gp-spinner' }) : h(CheckIcon, null),
 					),
 				),
 			)
@@ -3061,6 +3166,47 @@ body:not([data-ds-dark-theme]) .gp-root{
 							),
 						),
 			)
+		}
+
+		/**
+		 * The foot of the commit graph: the lazy-load seam.
+		 *
+		 * Scrolling reaches the end and starts the next page; this row tells the
+		 * reader what is happening and stays clickable as a fallback when the
+		 * pointer or a very short pane never reaches it. When there is no more
+		 * history a quiet end mark closes a list that spans several pages.
+		 * @param {object} props - feed state, page size and retry handlers.
+		 * @returns {object | null} the footer, or null when the history is short.
+		 */
+		function GraphFooter({ t, error, loadingMore, hasMore, count, onLoadMore }) {
+			if (loadingMore === true) {
+				return h(
+					'div',
+					{ className: 'gp-graph-more is-loading', role: 'status' },
+					h('span', { className: 'gp-spinner' }),
+					h('span', null, t('graph.loadingMore')),
+				)
+			}
+			if (error !== undefined) {
+				return h(
+					'div',
+					{ className: 'gp-graph-more is-error', role: 'alert' },
+					h('span', { className: 'gp-graph-more-text' }, fill(t('graph.loadFailed'), { message: error.message })),
+					h('button', { type: 'button', className: 'gp-graph-retry', onClick: onLoadMore }, t('graph.retry')),
+				)
+			}
+			if (hasMore === true) {
+				return h(
+					'button',
+					{ type: 'button', className: 'gp-graph-more', onClick: onLoadMore },
+					h(ChevronIcon, { className: 'gp-chevron gp-chevron-down' }),
+					h('span', null, t('graph.loadMore')),
+				)
+			}
+			if (count >= GRAPH_PAGE_SIZE) {
+				return h('div', { className: 'gp-graph-more is-end' }, fill(t('graph.end'), { count }))
+			}
+			return null
 		}
 
 		/* ------------------------------------------------------------------ */
@@ -3432,14 +3578,19 @@ body:not([data-ds-dark-theme]) .gp-root{
 					const parsed = Number.parseInt(raw ?? '', 10)
 					if (Number.isFinite(parsed) && parsed >= 140 && parsed <= 900) return parsed
 				} catch {}
-				return 320
+				return undefined
 			})
 			const graphHeightRef = useRef(graphHeight)
 			graphHeightRef.current = graphHeight
+			const graphPanelRef = useRef(null)
 			const startGraphResize = useCallback((event) => {
 				event.preventDefault()
 				const startY = event.clientY
-				const startHeight = graphHeightRef.current
+				// The default is a percentage, so read the rendered pane for the drag's
+				// starting point instead of assuming a pixel value.
+				const startHeight =
+					graphPanelRef.current?.getBoundingClientRect().height ?? graphHeightRef.current ?? 280
+				graphHeightRef.current = startHeight
 				const move = (moveEvent) => {
 					// Dragging all the way down must collapse, not stop at a useless 140px.
 					const next = Math.min(900, Math.max(0, startHeight + (startY - moveEvent.clientY)))
@@ -3452,16 +3603,20 @@ body:not([data-ds-dark-theme]) .gp-root{
 					window.removeEventListener('pointercancel', up)
 					const settled = graphHeightRef.current
 					if (settled < 120) {
-						// Snapped shut: the pane keeps the last usable height for re-opening.
+						// Snapped shut: reopening uses the percentage default again.
 						setExpanded((current) => ({ ...current, graph: false }))
-						graphHeightRef.current = 320
-						setGraphHeight(320)
-					} else if (settled < 140) {
-						graphHeightRef.current = 140
-						setGraphHeight(140)
+						graphHeightRef.current = undefined
+						setGraphHeight(undefined)
+						try {
+							window.localStorage?.removeItem('dsh-git-panel:graphHeight')
+						} catch {}
+						return
 					}
+					const height = settled < 140 ? 140 : settled
+					graphHeightRef.current = height
+					setGraphHeight(height)
 					try {
-						window.localStorage?.setItem('dsh-git-panel:graphHeight', String(graphHeightRef.current))
+						window.localStorage?.setItem('dsh-git-panel:graphHeight', String(height))
 					} catch {}
 				}
 				window.addEventListener('pointermove', move)
@@ -3511,13 +3666,20 @@ body:not([data-ds-dark-theme]) .gp-root{
 			}, [usingFallback, pluginRepo, sessionRepoCwd, value])
 			const repo = value?.repo === true ? value : undefined
 
-			const graph = useRoute(
-				cwd,
-				'graph',
-				{ all: graphAll, limit: 60 },
-				{ enabled: expanded.graph && repo !== undefined, version: graphVersion },
-			)
+			const graph = useGraphFeed(cwd, {
+				all: graphAll,
+				enabled: repo !== undefined,
+				version: graphVersion,
+			})
 			const graphRows = useMemo(() => layoutGraph(Array.isArray(graph.value?.commits) ? graph.value.commits : []), [graph.value])
+			/** Start the next page as soon as the list is within a screen of its end. */
+			const onGraphScroll = useCallback(
+				(event) => {
+					const element = event.currentTarget
+					if (element.scrollHeight - element.scrollTop - element.clientHeight <= 180) graph.loadMore()
+				},
+				[graph.loadMore],
+			)
 
 			/**
 			 * Run one Host action.
@@ -3765,22 +3927,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 				return attachPanelRuntime(sessionId, panelId, runtimeRef)
 			}, [sessionId, panelId])
 
-			/** Send the whole working tree to the conversation for review. */
-			const findIssues = useCallback(() => {
-				const text = buildReviewPrompt({
-					cwd,
-					branch: repo?.branch ?? 'HEAD',
-					staged: repo?.staged ?? [],
-					changes: repo?.changes ?? [],
-					untracked: repo?.untracked ?? [],
-				})
-				if (text === '') {
-					setNotice(t('review.empty'))
-					return
-				}
-				setNotice(insertIntoComposer(sessionId, text) ? t('review.quoted') : t('review.copied'))
-			}, [cwd, repo, sessionId, t])
-
 			/** Select one commit and read its description. */
 			const selectCommit = useCallback(
 				(commit) => {
@@ -3924,27 +4070,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 						),
 					),
 				),
-				h('div', { className: 'gp-review' },
-					h('div', {
-						className: 'gp-review-head',
-						role: 'button',
-						tabIndex: 0,
-						onClick: () => setExpanded((current) => ({ ...current, review: current.review === false })),
-						onKeyDown: (event) => {
-							if (event.key === 'Enter' || event.key === ' ') {
-								event.preventDefault()
-								setExpanded((current) => ({ ...current, review: current.review === false }))
-							}
-						},
-					}, h(ChevronIcon, { className: `gp-chevron${expanded.review !== false ? ' open' : ''}` }), t('review.title')),
-					expanded.review === false ? null : h('button', {
-						type: 'button',
-						className: 'gp-review-btn',
-						disabled: busy || hasChanges === false,
-						title: hasChanges === false ? t('review.empty') : undefined,
-						onClick: findIssues,
-					}, h(SparkleIcon, null), t('review.find')),
-				),
 				expanded.graph === false
 					? null
 					: h('div', {
@@ -3958,7 +4083,11 @@ body:not([data-ds-dark-theme]) .gp-root{
 					'div',
 					{
 						className: 'gp-graph-panel',
-						style: expanded.graph === false ? null : { height: `${graphHeight}px` },
+						ref: graphPanelRef,
+						'data-collapsed': expanded.graph === false ? '' : undefined,
+						style: expanded.graph === false
+							? null
+							: { height: graphHeight === undefined ? DEFAULT_GRAPH_HEIGHT : `${graphHeight}px` },
 					},
 					h(SectionHeader, {
 						t,
@@ -4025,12 +4154,27 @@ body:not([data-ds-dark-theme]) .gp-root{
 						? null
 						: h(
 								'div',
-								{ className: 'gp-graph-list' },
+								{ className: 'gp-graph-list', onScroll: onGraphScroll },
 								graph.loading === true && graphRows.rows.length === 0
 									? h('div', { className: 'gp-note' }, t('graph.loading'))
-									: graphRows.rows.length === 0
-										? h('div', { className: 'gp-note' }, t('graph.empty'))
-										: h(
+									: graph.error !== undefined && graphRows.rows.length === 0
+										? h(
+												'div',
+												{ className: 'gp-note gp-graph-load-error', role: 'alert' },
+												h('span', { className: 'gp-graph-more-text' }, fill(t('graph.loadFailed'), { message: graph.error.message })),
+												h(
+													'button',
+													{
+														type: 'button',
+														className: 'gp-graph-retry',
+														onClick: () => setGraphVersion((value2) => value2 + 1),
+													},
+													t('graph.retry'),
+												),
+											)
+										: graphRows.rows.length === 0
+											? h('div', { className: 'gp-note' }, t('graph.empty'))
+											: h(
 												'div',
 												{ className: 'gp-graph' },
 												graphRows.rows.map((row) =>
@@ -4091,9 +4235,16 @@ body:not([data-ds-dark-theme]) .gp-root{
 																		: undefined,
 																})
 															: null,
-													),
+														),
 												),
-												graph.value?.truncated === true ? h('div', { className: 'gp-note' }, fill(t('graph.truncated'), { count: graphRows.rows.length })) : null,
+												h(GraphFooter, {
+													t,
+													error: graph.error,
+													loadingMore: graph.loadingMore,
+													hasMore: graph.hasMore,
+													count: graphRows.rows.length,
+													onLoadMore: graph.loadMore,
+												}),
 											),
 							),
 				),
@@ -5297,7 +5448,6 @@ body:not([data-ds-dark-theme]) .gp-root{
 			apply,
 			// Exposed for the package's own tests; not part of any slot contract.
 			__test: {
-				buildReviewPrompt,
 				ChangeBadge,
 				ChangeRow,
 				CHANGE_TARGET,
@@ -5322,6 +5472,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 				graphShapes,
 				graphRefs,
 				graphBadges,
+				GraphFooter,
+				mergeGraphPage,
 				Refs,
 				groupEdges,
 				layoutGraph,

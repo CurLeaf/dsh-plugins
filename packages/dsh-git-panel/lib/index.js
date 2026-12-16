@@ -54,10 +54,16 @@ const MAX_BUFFER = 16 * 1024 * 1024
 const MAX_PREVIEW_BYTES = 1024 * 1024
 /** Longest absolute `cwd` accepted from the browser. */
 const MAX_PATH_LENGTH = 4096
-/** Default commit graph depth. */
-const DEFAULT_GRAPH_LIMIT = 60
-/** Hard ceiling for the graph depth. */
-const MAX_GRAPH_LIMIT = 400
+/**
+ * Commits per graph page, and the ceiling for one page.
+ *
+ * The browser walks the history lazily: its first request asks for one page,
+ * and scrolling to the end asks for the next one with `skip`. There is no
+ * ceiling on the total history a panel may read this way — only on how many
+ * commits one request may return.
+ */
+const DEFAULT_GRAPH_PAGE_SIZE = 60
+const MAX_GRAPH_PAGE_SIZE = 200
 
 /** Value reads stay fresh for the same caller inside this window (one render pass). */
 const STATUS_TTL_MS = 1200
@@ -630,17 +636,23 @@ export function parseDecorations(text, remotes = ['origin']) {
 /**
  * Read the commit graph of one repository.
  * @param {string} cwd - absolute directory.
- * @param {object} options - `limit`, `all` (every ref) and cancellation.
+ * @param {object} options - `limit` (page size), `skip` (already-read
+ *   commits), `all` (every ref) and cancellation.
  * @returns {Promise<object>} graph payload.
  */
-async function readGraph(cwd, { limit, all, signal }) {
+async function readGraph(cwd, { limit, skip, all, signal }) {
 	const repository = await locateRepository(cwd, signal)
 	if (repository.repo !== true) return { repo: false }
 
-	const depth = Math.min(Math.max(Number.parseInt(String(limit ?? DEFAULT_GRAPH_LIMIT), 10) || DEFAULT_GRAPH_LIMIT, 1), MAX_GRAPH_LIMIT)
+	const pageSize = Math.min(
+		Math.max(Number.parseInt(String(limit ?? DEFAULT_GRAPH_PAGE_SIZE), 10) || DEFAULT_GRAPH_PAGE_SIZE, 1),
+		MAX_GRAPH_PAGE_SIZE,
+	)
+	const offset = Math.max(Number.parseInt(String(skip ?? 0), 10) || 0, 0)
 	const args = [
 		'log',
-		`--max-count=${depth + 1}`,
+		`--skip=${offset}`,
+		`--max-count=${pageSize + 1}`,
 		'--date-order',
 		all === true ? '--all' : 'HEAD',
 		`--pretty=format:${RECORD}%H${FIELD}%P${FIELD}%an${FIELD}%ae${FIELD}%at${FIELD}%D${FIELD}%s${FIELD}%b`,
@@ -661,20 +673,31 @@ async function readGraph(cwd, { limit, all, signal }) {
 		// An unborn HEAD has no history yet; that is an empty graph, not an error.
 		const message = result.stderr.toLowerCase()
 		if (message.includes('does not have any commits') || message.includes('unknown revision') || message.includes('bad revision')) {
-			return { repo: true, root: repository.root, name: repository.name, branch: null, upstream, commits: [], truncated: false, all: all === true }
+			return {
+				repo: true,
+				root: repository.root,
+				name: repository.name,
+				branch: null,
+				upstream,
+				commits: [],
+				skip: offset,
+				hasMore: false,
+				all: all === true,
+			}
 		}
 		throw new PanelError('git-failed', result.stderr.trim() || 'git log failed')
 	}
 
 	const commits = parseGraph(result.stdout, remotes)
-	const truncated = commits.length > depth
+	const hasMore = commits.length > pageSize
 	return {
 		repo: true,
 		root: repository.root,
 		name: repository.name,
 		upstream,
-		commits: truncated ? commits.slice(0, depth) : commits,
-		truncated,
+		commits: hasMore ? commits.slice(0, pageSize) : commits,
+		skip: offset,
+		hasMore,
 		all: all === true,
 	}
 }
@@ -1217,7 +1240,7 @@ export async function perform(request, signal) {
 		case 'status':
 			return readStatus(cwd, signal, request.force === true)
 		case 'graph':
-			return readGraph(cwd, { limit: request.limit, all: request.all === true, signal })
+			return readGraph(cwd, { limit: request.limit, skip: request.skip, all: request.all === true, signal })
 		case 'diff':
 			return readDiff(cwd, request, signal)
 		case 'commitDetail': {

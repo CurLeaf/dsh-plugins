@@ -250,6 +250,41 @@ test('the graph reports the upstream the checkout tracks, and none when detached
 	}
 })
 
+test('the graph reads further pages with skip instead of stopping at one window', async () => {
+	const dir = await repository()
+	try {
+		for (let index = 0; index < 4; index += 1) {
+			await writeFile(join(dir, 'tracked.txt'), `line ${index}\n`)
+			await perform(
+				{ action: 'commit', cwd: dir, message: `feat: page commit ${index}`, stageAll: true },
+				SIGNAL,
+			)
+		}
+
+		const first = await perform({ action: 'graph', cwd: dir, limit: 2 }, SIGNAL)
+		const second = await perform({ action: 'graph', cwd: dir, limit: 2, skip: 2 }, SIGNAL)
+		const last = await perform({ action: 'graph', cwd: dir, limit: 2, skip: 4 }, SIGNAL)
+		const beyond = await perform({ action: 'graph', cwd: dir, limit: 2, skip: 5 }, SIGNAL)
+
+		assert.equal(first.commits.length, 2)
+		assert.equal(first.skip, 0)
+		assert.equal(first.hasMore, true)
+		assert.equal(second.commits.length, 2)
+		assert.equal(second.skip, 2)
+		assert.equal(second.hasMore, true)
+		assert.equal(last.commits.length, 1)
+		assert.equal(last.skip, 4)
+		assert.equal(last.hasMore, false)
+		assert.equal(beyond.commits.length, 0)
+		assert.equal(beyond.hasMore, false)
+
+		const hashes = [...first.commits, ...second.commits, ...last.commits].map((commit) => commit.hash)
+		assert.equal(new Set(hashes).size, 5, 'pages walk the history without repeating commits')
+	} finally {
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+
 test('an empty message is refused before git runs', async () => {
 	const dir = await repository()
 	try {
