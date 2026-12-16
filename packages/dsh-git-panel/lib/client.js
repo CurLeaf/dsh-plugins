@@ -544,8 +544,8 @@ window.__ModuleLoader__.load({
    fallback used when the panel renders outside the app shell.
    --------------------------------------------------------------------------- */
 .gp-root{
-  --gp-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
-  --gp-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+  --gp-font:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif);
+  --gp-mono:var(--ds-font-family-code,ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace);
 
   --gp-bg:var(--dsw-alias-bg-base,#151517);
   --gp-surface:var(--dsw-alias-bg-layer-1,#1b1b1d);
@@ -632,14 +632,15 @@ window.__ModuleLoader__.load({
   --gp-ref-ink:#ffffff;
   --gp-ref-default-ink:#333333;
 
+  --gp-card-radius:var(--dsw-radius-lg,16px);
   --gp-radius-s:6px;
   --gp-radius-m:9px;
-  --gp-radius-l:12px;
+  --gp-radius-l:var(--dsw-radius-lg,12px);
   --gp-ease:cubic-bezier(.32,.72,0,1);
 
   display:flex;flex-direction:column;height:100%;min-height:0;position:relative;
   container-type:inline-size;
-  font-family:var(--gp-font);font-size:12.5px;line-height:1.45;letter-spacing:-.006em;
+  font-family:var(--gp-font);font-size:13px;line-height:1.45;letter-spacing:0;
   color:var(--gp-label);background:transparent;
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
 }
@@ -713,28 +714,27 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-changes,.gp-graph-list,.gp-diff-body{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
 
 /* --- changes -------------------------------------------------------------- */
-.gp-changes{flex:1;min-height:90px;padding:2px 0 8px;display:flex;flex-direction:column}
+.gp-changes{flex:1;min-height:110px;padding:4px 0 6px;display:flex;flex-direction:column;border:.5px solid var(--gp-separator);border-radius:var(--gp-card-radius);background:var(--gp-surface)}
 .gp-section{flex:none}
 .gp-section-empty{flex:1;display:flex;flex-direction:column;min-height:0}
 /* Clean work tree: a centred, quiet state instead of a lonely line of text
    floating at the top of a tall empty pane. */
-.gp-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:28px 16px;text-align:center;animation:gp-fade .16s var(--gp-ease)}
+.gp-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:26px 16px;text-align:center;animation:gp-fade .16s var(--gp-ease)}
 .gp-empty-icon{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;color:var(--gp-label-3)}
 .gp-empty-icon svg{width:28px;height:28px;stroke-width:1.5}
-.gp-empty-title{font-size:12.5px;font-weight:560;letter-spacing:-.006em;color:var(--gp-label-2)}
-.gp-empty-hint{font-size:11px;line-height:1.5;color:var(--gp-label-4)}
+.gp-empty-title{font-size:13px;font-weight:500;letter-spacing:0;color:var(--gp-label-2)}
+.gp-empty-hint{font-size:12px;line-height:1.5;color:var(--gp-label-3)}
 .gp-section-head{display:flex;align-items:center;gap:2px;padding:0 6px;height:30px}
 /* Group titles stay at the top of the change list while its rows scroll
-   underneath: the glass picks up the card surface behind them, and the
-   hairline keeps two groups apart without adding a full separator row. */
-.gp-changes .gp-section-head{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--gp-surface) 92%,transparent);backdrop-filter:saturate(160%) blur(12px);-webkit-backdrop-filter:saturate(160%) blur(12px)}
+   underneath, on the card's own opaque surface. */
+.gp-changes .gp-section-head{position:sticky;top:0;z-index:3;background:var(--gp-surface)}
 .gp-section + .gp-section > .gp-section-head{border-top:.5px solid var(--gp-hairline)}
 .gp-section-head-graph{height:34px;padding:0 6px 0 4px;border-top:0;border-bottom:.5px solid var(--gp-hairline);gap:2px}
 .gp-section-toggle{display:flex;align-items:center;gap:6px;min-width:0;height:24px;padding:0 6px;border-radius:var(--gp-radius-s);cursor:pointer;user-select:none;color:inherit;background:transparent;transition:background .12s var(--gp-ease)}
 .gp-section-toggle:hover{background:var(--gp-hover)}
 .gp-section-toggle:focus-visible{outline:none;box-shadow:var(--gp-ring)}
-.gp-section-title{font-size:11px;font-weight:600;letter-spacing:.045em;text-transform:uppercase;color:var(--gp-label-3);white-space:nowrap}
-.gp-section-count{min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:color-mix(in srgb,var(--gp-label) 8%,transparent);color:var(--gp-label-3);font-size:10px;font-weight:600;line-height:17px;text-align:center;font-variant-numeric:tabular-nums}
+.gp-section-title{font-size:12px;font-weight:500;letter-spacing:0;color:var(--gp-label-2);white-space:nowrap}
+.gp-section-count{min-width:16px;height:16px;padding:0 5px;border-radius:999px;background:var(--gp-hover);color:var(--gp-label-3);font-size:11px;font-weight:500;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
 .gp-chevron{width:13px;height:13px;flex:none;color:var(--gp-label-3);transition:transform .2s var(--gp-ease)}
 .gp-chevron.open{transform:rotate(90deg)}
 .gp-section-actions{position:relative;margin-left:auto;display:flex;align-items:center;gap:3px;flex:none}
@@ -758,7 +758,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-row:hover{background:var(--gp-hover)}
 .gp-row:active{background:var(--gp-press)}
 .gp-row:focus-visible{outline:none;box-shadow:var(--gp-ring)}
-.gp-row .gp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;letter-spacing:-.01em}
+.gp-row .gp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;letter-spacing:0}
 .gp-row .gp-name .gp-dir{color:var(--gp-label-3)}
 .gp-row-conflict .gp-name{color:var(--gp-red)}
 /* A deleted path reads struck through, as in the Source Control view. */
@@ -807,8 +807,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-primary svg{width:14px;height:14px;flex:none}
 
 /* --- commit box ----------------------------------------------------------- */
-.gp-compose{flex:none;display:flex;flex-direction:column;gap:7px;padding:10px 10px 9px;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 2%,transparent)}
-.gp-input{box-sizing:border-box;width:100%;min-height:34px;padding:8px 10px;border-radius:8px;border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 4%,transparent);color:var(--gp-label);font:inherit;font-size:12.5px;line-height:1.45;outline:none;transition:border-color .12s var(--gp-ease),box-shadow .12s var(--gp-ease),background .12s var(--gp-ease)}
+.gp-compose{flex:none;display:flex;flex-direction:column;gap:7px;padding:8px;margin-bottom:8px;border:.5px solid var(--gp-separator);border-radius:var(--gp-card-radius);background:var(--gp-surface)}
+.gp-input{box-sizing:border-box;width:100%;min-height:34px;padding:8px 10px;border-radius:var(--dsw-radius-md,12px);border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 4%,transparent);color:var(--gp-label);font:inherit;font-size:13px;line-height:1.45;outline:none;transition:border-color .12s var(--gp-ease),box-shadow .12s var(--gp-ease),background .12s var(--gp-ease)}
 .gp-input::placeholder{color:var(--gp-label-4)}
 .gp-input:hover{border-color:var(--gp-separator)}
 .gp-input:focus{border-color:color-mix(in srgb,var(--gp-accent) 60%,transparent);box-shadow:var(--gp-ring);background:color-mix(in srgb,var(--gp-label) 7%,transparent)}
@@ -828,7 +828,7 @@ body:not([data-ds-dark-theme]) .gp-root{
 
 /* --- branch chip + popover menu ------------------------------------------- */
 .gp-menu-wrap{position:relative;display:inline-flex;min-width:0}
-.gp-branch{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:140px;height:24px;padding:0 8px;border-radius:6px;background:transparent;border:.5px solid var(--gp-hairline);color:var(--gp-label-2);font-family:var(--gp-mono);font-size:11px;letter-spacing:0;cursor:pointer;transition:background .12s var(--gp-ease),border-color .12s var(--gp-ease)}
+.gp-branch{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:140px;height:24px;padding:0 9px;border-radius:999px;background:transparent;border:.5px solid var(--gp-hairline);color:var(--gp-label-2);font-family:var(--gp-font);font-size:12px;font-weight:500;letter-spacing:0;cursor:pointer;transition:background .12s var(--gp-ease),border-color .12s var(--gp-ease)}
 .gp-branch:hover{background:var(--gp-press)}
 .gp-branch:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-branch svg{width:13px;height:13px;flex:none;color:var(--gp-label-3)}
@@ -852,15 +852,15 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-menu-check svg{color:currentColor}
 
 /* --- graph ---------------------------------------------------------------- */
-.gp-resizer{flex:none;position:relative;height:10px;cursor:row-resize;background:transparent;user-select:none;touch-action:none}
-.gp-resizer:before{content:"";position:absolute;left:0;right:0;top:50%;height:.5px;background:var(--gp-hairline);pointer-events:none}
+.gp-resizer{flex:none;position:relative;height:8px;cursor:row-resize;background:transparent;user-select:none;touch-action:none}
 .gp-resizer:after{content:"";position:absolute;left:50%;top:50%;width:38px;height:3px;margin:-1.5px 0 0 -19px;border-radius:2px;background:var(--gp-label-4);opacity:0;transition:opacity .15s var(--gp-ease)}
 .gp-resizer:hover:after,.gp-resizer:active:after{opacity:1}
-.gp-graph-panel{flex:none;display:flex;flex-direction:column;min-height:0;position:relative;overflow:visible}
-.gp-graph-panel[data-collapsed] .gp-section-head-graph{border-top:.5px solid var(--gp-hairline)}
+.gp-graph-panel{flex:none;display:flex;flex-direction:column;min-height:0;position:relative;overflow:visible;box-sizing:border-box;border:.5px solid var(--gp-separator);border-radius:var(--gp-card-radius);background:var(--gp-surface)}
+.gp-graph-panel[data-collapsed] .gp-section-head-graph{border-bottom:0}
+.gp-changes + .gp-graph-panel{margin-top:8px}
 .gp-graph-list{flex:1;min-height:0;padding:4px 0 6px}
 .gp-graph{position:relative}
-.gp-graph-row{display:flex;align-items:center;gap:6px;min-height:36px;margin:0 4px;padding:0 6px;border-radius:7px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
+.gp-graph-row{display:flex;align-items:center;gap:6px;min-height:36px;margin:0 4px;padding:0 6px;border-radius:8px;cursor:pointer;position:relative;transition:background .12s var(--gp-ease)}
 .gp-graph-row:hover{background:var(--gp-hover)}
 .gp-graph-row:active{background:var(--gp-press)}
 .gp-graph-row:focus-visible{outline:none;box-shadow:var(--gp-ring)}
@@ -868,11 +868,11 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-graph-canvas{flex:none;display:block;overflow:visible;transition:filter .15s var(--gp-ease)}
 .gp-graph-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .gp-graph-subject{display:flex;align-items:center;gap:5px;min-width:0}
-.gp-graph-subject .gp-subject-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;line-height:18px;letter-spacing:-.006em;color:var(--gp-label-2)}
+.gp-graph-subject .gp-subject-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:19px;letter-spacing:0;color:var(--gp-label-2)}
 .gp-graph-row:hover .gp-subject-text,.gp-graph-row.selected .gp-subject-text{color:var(--gp-label)}
-/* Ref badges: solid pastel chips with ink, the way Cursor paints branch
-   labels — local branch and HEAD blue, remote purple, tag amber. */
-.gp-ref{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:118px;height:18px;padding:0 7px 0 6px;border-radius:9px;background:var(--gp-ref-branch);color:var(--gp-ref-ink);font-size:11px;font-weight:500;line-height:18px;letter-spacing:.004em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Ref badges: tinted ink pills rather than solid blocks, so a branch label
+   sits in the same quiet register as the rest of the panel. */
+.gp-ref{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:118px;height:18px;padding:0 7px 0 6px;border-radius:9px;background:color-mix(in srgb,var(--gp-ref-branch) 16%,transparent);color:var(--gp-ref-branch);font-size:11px;font-weight:500;line-height:18px;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gp-ref svg{width:12px;height:12px;flex:none;opacity:.92}
 .gp-ref-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A commit with several refs keeps one named badge and collapses the rest into
@@ -880,15 +880,15 @@ body:not([data-ds-dark-theme]) .gp-root{
    separate name pills. */
 .gp-ref.compact{min-width:18px;padding:0 5px;gap:3px;justify-content:center}
 .gp-ref-count{font-size:10px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-.gp-ref.head{background:var(--gp-ref-head)}
-.gp-ref.tag{background:var(--gp-ref-tag)}
-.gp-ref.remote{background:var(--gp-ref-remote)}
-.gp-ref.stash{background:var(--gp-ref-default);color:var(--gp-ref-default-ink)}
-.gp-graph-meta{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;font-size:10.5px;line-height:14px;color:var(--gp-label-3);font-variant-numeric:tabular-nums}
+.gp-ref.head{background:color-mix(in srgb,var(--gp-ref-head) 16%,transparent);color:var(--gp-ref-head)}
+.gp-ref.tag{background:color-mix(in srgb,var(--gp-ref-tag) 16%,transparent);color:var(--gp-ref-tag)}
+.gp-ref.remote{background:color-mix(in srgb,var(--gp-ref-remote) 16%,transparent);color:var(--gp-ref-remote)}
+.gp-ref.stash{background:var(--gp-hover);color:var(--gp-label-2)}
+.gp-graph-meta{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;font-size:11px;line-height:15px;color:var(--gp-label-3);font-variant-numeric:tabular-nums}
 .gp-graph-meta > span{flex:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gp-graph-meta > span:not(.gp-hash){flex:0 1 auto}
 .gp-graph-meta > span + span:before{content:"·";margin-right:5px;color:var(--gp-label-4);opacity:.7}
-.gp-graph-meta .gp-hash{font-family:var(--gp-mono);font-size:10px;color:var(--gp-label-3);letter-spacing:.01em}
+.gp-graph-meta .gp-hash{font-family:var(--gp-mono);font-size:10.5px;color:var(--gp-label-3);letter-spacing:0}
 .gp-detail{margin:2px 4px 8px;padding:10px 12px;border-radius:6px;background:color-mix(in srgb,var(--gp-label) 4%,transparent);border:.5px solid var(--gp-hairline);animation:gp-fade .16s var(--gp-ease)}
 .gp-detail-body{white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:var(--gp-label-2);margin:6px 0 8px}
 .gp-kv{display:flex;gap:8px;font-size:11px;color:var(--gp-label-3);line-height:1.7}
@@ -917,12 +917,12 @@ button.gp-graph-more:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1px)}
 
 /* --- status note / error / toast ------------------------------------------ */
-.gp-note{padding:18px 14px;color:var(--gp-label-3);font-size:11.5px;text-align:center;line-height:1.5}
-.gp-error{margin:8px 12px 0;padding:9px 10px;border-radius:10px;background:color-mix(in srgb,var(--gp-red) 10%,transparent);border:.5px solid color-mix(in srgb,var(--gp-red) 24%,transparent);color:var(--gp-label);font-size:11.5px;display:flex;gap:8px;align-items:flex-start;animation:gp-fade .16s var(--gp-ease)}
+.gp-note{padding:18px 14px;color:var(--gp-label-3);font-size:12px;text-align:center;line-height:1.5}
+.gp-error{margin:0 0 8px;padding:9px 10px;border-radius:12px;background:color-mix(in srgb,var(--gp-red) 10%,transparent);border:.5px solid color-mix(in srgb,var(--gp-red) 24%,transparent);color:var(--gp-label);font-size:12px;display:flex;gap:8px;align-items:flex-start;animation:gp-fade .16s var(--gp-ease)}
 .gp-error-icon{flex:none;display:inline-flex;margin-top:1px;color:var(--gp-red)}
 .gp-error-icon svg{width:14px;height:14px}
 .gp-error span.gp-error-text{flex:1;min-width:0;word-break:break-word;white-space:pre-wrap}
-.gp-toast{margin:8px 12px 0;padding:8px 10px;border-radius:9px;background:var(--gp-hover);color:var(--gp-label-2);font-size:11.5px;display:flex;gap:7px;align-items:center;animation:gp-fade .16s var(--gp-ease)}
+.gp-toast{margin:0 0 8px;padding:8px 10px;border-radius:12px;background:var(--gp-hover);color:var(--gp-label-2);font-size:12px;display:flex;gap:7px;align-items:center;animation:gp-fade .16s var(--gp-ease)}
 .gp-toast svg{width:14px;height:14px;flex:none;color:var(--gp-green)}
 
 /* --- confirm overlay ------------------------------------------------------ */
@@ -3497,7 +3497,17 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 				if (sessionShown && asideEnabled()) setAsideEnabled(false)
 			}, [sessionShown])
 			if (!enabled || sessionShown) return null
-			return h('div', { 'data-git-panel-aside': '' }, h(GitPanelView, { ...props, useTabInfo }))
+			/* The panel draws its own cards (commit, changes, graph), matching the
+			   host's session-panel card stack. Neutralise any outer card styling
+			   a theme puts on the slot wrapper so the two layers do not double up. */
+			return h(
+				'div',
+				{
+					'data-git-panel-aside': '',
+					style: { padding: 0, border: 'none', borderRadius: 0, background: 'transparent', boxShadow: 'none' },
+				},
+				h(GitPanelView, { ...props, useTabInfo }),
+			)
 		}
 
 		/**
