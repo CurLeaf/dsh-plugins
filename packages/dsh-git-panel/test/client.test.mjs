@@ -1185,7 +1185,7 @@ test('worktree helpers label rows and route occupied branches to their checkout'
 	})
 })
 
-test('the worktree bar shows the Session checkout and no separate return banner', () => {
+test('the worktree bar offers read-only switching with a return banner', () => {
 	const { plugin } = loadClient()
 	const { WorktreeBar } = plugin.__test
 	const t = (key) => key
@@ -1195,13 +1195,17 @@ test('the worktree bar shows the Session checkout and no separate return banner'
 			{ path: '/repo', name: 'repo', branch: 'main', current: true, primary: true, exists: true },
 			{ path: '/repo/wt', name: 'wt', branch: 'feat/search', current: false, primary: false, exists: true },
 		],
+		sessionRoot: '/repo',
 		viewRoot: '/repo',
 		viewLabel: 'main',
 		viewDir: 'repo',
 		loading: false,
 		busy: false,
+		viewingOther: false,
+		sessionLabel: 'main',
 		onSelect: () => {},
 		onRefresh: () => {},
+		onReturn: () => {},
 	}
 
 	const current = WorktreeBar(props)
@@ -1209,11 +1213,29 @@ test('the worktree bar shows the Session checkout and no separate return banner'
 	assert.ok(elementsOf(current).some((node) => node.props.className === 'gp-wt-chip'))
 	assert.ok(elementsOf(current).some((node) => node.props.className === 'gp-wt-badge session'))
 	assert.equal(elementsOf(current).some((node) => node.props.className === 'gp-wt-banner'), false)
-	assert.match(plugin.__test.messages.zh['worktree.menuHint'], /会话进入该工作树/u)
-	assert.match(plugin.__test.messages.en['worktree.menuHint'], /move the session there/iu)
+
+	let returned = 0
+	const other = WorktreeBar({
+		...props,
+		viewRoot: '/repo/wt',
+		viewLabel: 'feat/search',
+		viewDir: 'wt',
+		viewingOther: true,
+		onReturn: () => (returned += 1),
+	})
+	const banner = elementsOf(other).find((node) => node.props.className === 'gp-wt-banner')
+	assert.ok(banner !== undefined, 'another worktree gets the read-only return banner')
+	const returnButton = elementsOf(banner).find(
+		(node) => typeof node.props.className === 'string' && node.props.className.split(' ').includes('gp-wt-return'),
+	)
+	returnButton.props.onClick()
+	assert.equal(returned, 1)
+
+	assert.match(plugin.__test.messages.zh['worktree.menuHint'], /只切换面板视图/u)
+	assert.match(plugin.__test.messages.en['worktree.menuHint'], /only changes the view/iu)
 })
 
-test('worktree rows move the Session on one click and refuse unavailable rows', () => {
+test('worktree rows only switch the view and refuse unavailable rows', () => {
 	const { plugin } = loadClient()
 	const { WorktreeMenuItem } = plugin.__test
 	const t = (key) => key
@@ -1233,7 +1255,7 @@ test('worktree rows move the Session on one click and refuse unavailable rows', 
 	buttons[0].props.onClick()
 	assert.equal(selected, '/repo/wt')
 
-	// Git's unusable checkouts stay disabled: no click may start a bind.
+	// Git's unusable checkouts stay disabled.
 	const unavailable = WorktreeMenuItem({
 		t,
 		entry: { ...entry, prunable: true },
@@ -1247,20 +1269,11 @@ test('worktree rows move the Session on one click and refuse unavailable rows', 
 	assert.equal(unavailableButton.props.disabled, true)
 })
 
-test('binding failures use the localized message and keep unknown Host errors', () => {
+test('failures use the localized message and keep unknown Host errors', () => {
 	const { plugin } = loadClient()
 	const { errorTextOf } = plugin.__test
 	const messages = plugin.__test.messages
 	const zh = (key) => messages.zh[key] ?? key
-	assert.equal(errorTextOf({ code: 'session-unavailable', message: 'not loaded' }, zh), messages.zh['error.sessionUnavailable'])
-	assert.equal(errorTextOf({ code: 'bind-unavailable', message: 'no service' }, zh), messages.zh['error.bindUnavailable'])
-	assert.equal(errorTextOf({ code: 'worktree-unavailable', message: 'gone' }, zh), messages.zh['error.worktreeUnavailable'])
-	assert.equal(errorTextOf({ code: 'different-repo', message: 'other repo' }, zh), messages.zh['error.differentRepo'])
-	assert.equal(errorTextOf({ code: 'session-not-in-repo', message: 'outside' }, zh), messages.zh['error.sessionNotInRepo'])
-	assert.equal(
-		errorTextOf({ code: 'session-unavailable', message: 'writer held', details: { reason: 'writer held' } }, zh),
-		`${messages.zh['error.sessionUnavailable']}：writer held`,
-	)
 	assert.equal(
 		errorTextOf({ code: 'branch-in-use', message: 'occupied', details: { worktree: '/repo/wt' } }, zh),
 		'该分支已在另一个工作树检出：/repo/wt',
@@ -1384,25 +1397,6 @@ test('the confirmation dialog is a window-level Claude-style modal with a quiet 
 	const newText = elementsOf(newDialog).find((node) => node.props.className === 'gp-confirm-text').children[0]
 	assert.equal(newText, messages.zh['confirm.discardNewBody'])
 	assert.ok(newText.includes('删除'))
-
-	// Binding a Session is not destructive: same centered dialog, accent action.
-	const bound = ConfirmDialog({
-		t: zh,
-		confirming: { kind: 'bindWorktree', path: '/repo/wt', name: 'wt' },
-		repo: undefined,
-		busy: false,
-		onCancel: () => {},
-		onConfirm: () => {},
-	})
-	const boundNodes = elementsOf(bound)
-	const bindingButtons = boundNodes.filter((node) => node.type === 'button')
-	assert.equal(bindingButtons.some((node) => node.props.className === 'gp-primary'), true)
-	assert.equal(bindingButtons.some((node) => node.props.className === 'gp-danger'), false)
-	assert.equal(
-		boundNodes.find((node) => node.props.className === 'gp-confirm-target-path').children[0],
-		'/repo/wt',
-	)
-	assert.equal(boundNodes.find((node) => node.props.className === 'gp-confirm-text').children[0], messages.zh['confirm.bindBody'])
 
 	// "Discard all" counts every file the Host will touch.
 	const all = ConfirmDialog({

@@ -274,12 +274,6 @@ window.__ModuleLoader__.load({
 			'diff.expandFile': '展开这个文件的改动',
 			'error.title': '操作没有完成',
 			'error.dismiss': '知道了',
-			'error.badSession': '缺少会话标识，无法切换工作树',
-			'error.sessionUnavailable': '会话尚未加载，无法切换工作树',
-			'error.bindUnavailable': '当前宿主没有提供切换会话工作目录的能力',
-			'error.worktreeUnavailable': '这个工作树不存在或不可用',
-			'error.differentRepo': '这个工作树属于另一个仓库，不能绑定当前会话',
-			'error.sessionNotInRepo': '当前会话的工作目录不在 Git 仓库中，无法绑定工作树',
 			'error.unauthorized': '浏览器登录状态已失效（HTTP 401），请重新打开 dsh web 打印的地址再试',
 			'error.forbidden': '当前连接没有执行 Git 写操作的权限（HTTP 403），请用本机 dsh web 打印的地址打开面板；共享或远程连接可能受限',
 			'error.permissionDenied': '运行 dsh 的用户没有修改这个仓库的系统权限（涉及 {path}）',
@@ -296,7 +290,7 @@ window.__ModuleLoader__.load({
 			'branch.current': '当前分支',
 			'branch.local': '本地分支',
 			'branch.inWorktree': '已检出于 {name}',
-			'branch.openWorktree': '点击让会话进入该工作树：{name}',
+			'branch.openWorktree': '点击切换到该工作树：{name}',
 			'branch.inUseError': '该分支已在另一个工作树检出：{path}',
 			'worktree.label': '工作树',
 			'worktree.current': '当前会话',
@@ -305,10 +299,15 @@ window.__ModuleLoader__.load({
 			'worktree.prunable': '可清理',
 			'worktree.missing': '目录不存在',
 			'worktree.bare': '裸仓库',
-			'worktree.select': '切换会话的工作树：{name}',
-			'worktree.bindAction': '进入',
-			'worktree.bound': '会话已进入 {name}',
-			'worktree.menuHint': '点一行让会话进入该工作树（会先确认）',
+			'worktree.select': '切换工作树：{name}',
+			'worktree.viewing': '正在查看 {name}',
+			'worktree.sessionAt': '会话仍在 {name}',
+			'worktree.return': '回到会话',
+			'worktree.returnTitle': '回到会话所在的工作树',
+			'worktree.menuHint': '点一行只切换面板视图',
+			'worktree.missingTitle': '此工作树已不存在',
+			'worktree.missingHint': '{path} 无法访问',
+			'worktree.retry': '重试',
 			'worktree.empty': '没有读到工作树',
 			'worktree.loading': '正在读取工作树…',
 			'status.refresh': '刷新',
@@ -370,8 +369,6 @@ window.__ModuleLoader__.load({
 			'confirm.discardAllBody': '{count} 个文件将恢复到上一次提交时的状态，未跟踪的文件会被删除。此操作无法撤销。',
 			'confirm.discardAllUntrackedBody': '{count} 个未跟踪文件会被删除。此操作无法撤销。',
 			'confirm.discardAllTrackedBody': '{count} 个文件将恢复到上一次提交时的状态。此操作无法撤销。',
-			'confirm.bindTitle': '让会话进入 {name}？',
-			'confirm.bindBody': '会话的工作目录会切换到下面的位置，模型下次请求时会收到目录变更通知。',
 			'confirm.discard': '丢弃',
 			'confirm.cancel': '取消',
 			'discard.done': '已丢弃 {count} 个文件的改动',
@@ -445,12 +442,6 @@ window.__ModuleLoader__.load({
 			'diff.expandFile': 'Expand this file’s changes',
 			'error.title': 'The action did not finish',
 			'error.dismiss': 'Dismiss',
-			'error.badSession': 'The request is missing its session',
-			'error.sessionUnavailable': 'The session is not loaded; cannot move it',
-			'error.bindUnavailable': 'This host cannot change the session working directory',
-			'error.worktreeUnavailable': 'That worktree is missing or unavailable',
-			'error.differentRepo': 'That worktree belongs to another repository',
-			'error.sessionNotInRepo': 'The session working directory is not a Git work tree',
 			'error.unauthorized': 'Your browser sign-in has expired (HTTP 401). Reopen the URL printed by dsh web and try again.',
 			'error.forbidden': 'This connection cannot run Git write actions (HTTP 403). Open the panel from the URL printed by dsh web on this machine; shared or remote connections may be restricted.',
 			'error.permissionDenied': 'The user running dsh cannot modify this repository (path: {path})',
@@ -467,7 +458,7 @@ window.__ModuleLoader__.load({
 			'branch.current': 'Current branch',
 			'branch.local': 'Local branches',
 			'branch.inWorktree': 'checked out at {name}',
-			'branch.openWorktree': 'Click to move the session into that worktree: {name}',
+			'branch.openWorktree': 'Click to switch to that worktree: {name}',
 			'branch.inUseError': 'That branch is already checked out in another worktree: {path}',
 			'worktree.label': 'Worktrees',
 			'worktree.current': 'Session',
@@ -476,10 +467,15 @@ window.__ModuleLoader__.load({
 			'worktree.prunable': 'Prunable',
 			'worktree.missing': 'Missing',
 			'worktree.bare': 'Bare',
-			'worktree.select': 'Switch the session worktree: {name}',
-			'worktree.bindAction': 'Move',
-			'worktree.bound': 'Session moved into {name}',
-			'worktree.menuHint': 'Click a row to move the session there (asks first)',
+			'worktree.select': 'Switch worktree: {name}',
+			'worktree.viewing': 'Viewing {name}',
+			'worktree.sessionAt': 'session is at {name}',
+			'worktree.return': 'Back to session',
+			'worktree.returnTitle': 'Back to the session worktree',
+			'worktree.menuHint': 'A row only changes the view',
+			'worktree.missingTitle': 'This worktree no longer exists',
+			'worktree.missingHint': '{path} is unavailable',
+			'worktree.retry': 'Retry',
 			'worktree.empty': 'No worktrees found',
 			'worktree.loading': 'Reading worktrees…',
 			'status.refresh': 'Refresh',
@@ -541,8 +537,6 @@ window.__ModuleLoader__.load({
 			'confirm.discardAllBody': '{count} files will be restored to their last committed state, and untracked files will be deleted. This cannot be undone.',
 			'confirm.discardAllUntrackedBody': '{count} untracked files will be deleted. This cannot be undone.',
 			'confirm.discardAllTrackedBody': '{count} files will be restored to their last committed state. This cannot be undone.',
-			'confirm.bindTitle': 'Move the session into {name}?',
-			'confirm.bindBody': 'The session working directory will move to the path below. The model receives a directory-change notice on its next request.',
 			'confirm.discard': 'Discard',
 			'confirm.cancel': 'Cancel',
 			'discard.done': 'Discarded changes in {count} files',
@@ -936,6 +930,20 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-wt-menu button:hover:not(:disabled) .gp-wt-item-sub,
 .gp-wt-menu button:hover:not(:disabled) .gp-wt-item-icon{color:currentColor}
 .gp-wt-menu button:hover:not(:disabled) .gp-wt-badge{background:rgba(255,255,255,.18);color:currentColor}
+.gp-wt-banner{display:flex;align-items:center;gap:8px;min-width:0;padding:5px 8px;border-radius:7px;background:var(--gp-accent-soft);color:var(--gp-label-2);font-size:11px;line-height:1.4}
+.gp-wt-banner-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp-wt-return{flex:none;height:22px;padding:0 7px;border:none;border-radius:5px;background:var(--gp-accent);color:var(--gp-accent-ink);font:inherit;font-size:11px;font-weight:550;cursor:pointer;transition:background .12s var(--gp-ease)}
+.gp-wt-return:hover{background:var(--gp-accent-hover)}
+.gp-wt-return:focus-visible{outline:none;box-shadow:var(--gp-ring)}
+.gp-wt-missing{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:18px 4px 6px;min-width:0}
+.gp-wt-missing-icon{display:inline-flex;color:var(--gp-red)}
+.gp-wt-missing-icon svg{width:24px;height:24px}
+.gp-wt-missing-title{font-size:13px;font-weight:600;color:var(--gp-label)}
+.gp-wt-missing-hint{font-size:12px;line-height:1.55;color:var(--gp-label-3);word-break:break-word}
+.gp-wt-missing-actions{display:flex;align-items:center;gap:6px;margin-top:4px}
+.gp-wt-retry{height:28px;padding:0 10px;border:none;border-radius:7px;background:var(--gp-hover);color:var(--gp-label-2);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;transition:background .12s var(--gp-ease)}
+.gp-wt-retry:hover{background:var(--gp-press)}
+.gp-wt-retry:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-branch-wt{display:inline-flex;align-items:center;gap:3px;margin-left:auto;min-width:0;max-width:96px;color:var(--gp-label-3);font-size:10px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gp-branch-wt svg{width:11px;height:11px;flex:none}
 .gp-menu button:hover:not(:disabled) .gp-branch-wt{color:currentColor;opacity:.85}
@@ -4043,13 +4051,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 
 		/** Error codes that have a phrase of their own in the panel's dictionary. */
 		const ERROR_KEYS = {
-			'bad-session': 'error.badSession',
-			'session-unavailable': 'error.sessionUnavailable',
-			'bind-unavailable': 'error.bindUnavailable',
-			'bad-worktree': 'error.worktreeUnavailable',
-			'worktree-unavailable': 'error.worktreeUnavailable',
-			'different-repo': 'error.differentRepo',
-			'session-not-in-repo': 'error.sessionNotInRepo',
 			'permission-denied': 'error.permissionDenied',
 		}
 		/** Git and Node spell the same filesystem refusal in a few ways. */
@@ -4059,8 +4060,8 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		 * The line the panel shows for a failed Host action.
 		 *
 		 * A branch-in-use refusal names the worktree that holds the branch;
-		 * the worktree binding has its own refusals; everything else falls
-		 * back to the Host's own message instead of hiding it.
+		 * everything else falls back to the Host's own message instead of
+		 * hiding it.
 		 * @param {Error | undefined} failure - rejection from `call`.
 		 * @param {Function} t - translator.
 		 * @returns {string} the message.
@@ -4118,8 +4119,8 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		/**
 		 * One row of the worktree selector.
 		 *
-		 * Clicking a row asks the Host to move the Session into that checkout;
-		 * the caller shows one confirmation before any session state changes.
+		 * Clicking a row only switches what the panel reads; the Session's working
+		 * directory is never touched by this panel.
 		 * @param {object} props - `t`, `entry`, row flags, and the handler.
 		 * @returns {object} the row.
 		 */
@@ -4165,24 +4166,28 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 
 		/**
 		 * The worktree bar: the compact current-worktree chip, its selector popover
-		 * and its list of registered checkouts.
+		 * and the "viewing another worktree" banner.
 		 *
-		 * It is rendered only while the repository has more than one worktree.
-		 * Choosing a row asks the Host to move the Session there; the panel then
-		 * follows the Session's working directory.
+		 * It is rendered only while the repository has more than one worktree (or
+		 * the reader explicitly switched). Switching the selector changes only
+		 * what this panel reads; the Session's working directory is untouched.
 		 * @param {object} props - rows, current labels, and callbacks.
 		 * @returns {object} the bar.
 		 */
 		function WorktreeBar({
 			t,
 			rows,
+			sessionRoot,
 			viewRoot,
 			viewLabel,
 			viewDir,
 			loading,
 			busy,
+			viewingOther,
+			sessionLabel,
 			onSelect,
 			onRefresh,
+			onReturn,
 		}) {
 			const [open, setOpen] = useState(false)
 			const ref = useRef(null)
@@ -4239,7 +4244,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							h(WorktreeIcon, { size: 14 }),
 							h('span', { className: 'gp-wt-name' }, viewLabel),
 							viewDir === '' ? null : h('span', { className: 'gp-wt-dir' }, viewDir),
-							h('span', { className: 'gp-wt-badge session' }, t('worktree.current')),
+							viewingOther ? null : h('span', { className: 'gp-wt-badge session' }, t('worktree.current')),
 							h(ChevronIcon, { className: 'gp-wt-caret' }),
 						),
 						open
@@ -4261,13 +4266,17 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 										? h('div', { className: 'gp-note' }, loading === true ? t('worktree.loading') : t('worktree.empty'))
 										: rows.map((entry) => {
 												const unavailable = entry.bare === true || entry.prunable === true || entry.exists === false
-												const isCurrent = entry.current === true || sameWorktreePath(entry.path, viewRoot)
+												const isSession = entry.current === true || sameWorktreePath(entry.path, sessionRoot)
+												const isCurrent =
+													viewingOther === true
+														? sameWorktreePath(entry.path, viewRoot)
+														: entry.current === true || sameWorktreePath(entry.path, viewRoot)
 												return h(WorktreeMenuItem, {
 													key: entry.path,
 													t,
 													entry,
 													unavailable,
-													isSession: isCurrent,
+													isSession,
 													isCurrent,
 													busy,
 													onSelect: choose,
@@ -4277,6 +4286,24 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							: null,
 					),
 				),
+				viewingOther === true
+					? h(
+							'div',
+							{ className: 'gp-wt-banner', role: 'status' },
+							h(
+								'span',
+								{ className: 'gp-wt-banner-text' },
+								fill(t('worktree.viewing'), { name: viewLabel }),
+								' · ',
+								fill(t('worktree.sessionAt'), { name: sessionLabel }),
+							),
+							h(
+								'button',
+								{ type: 'button', className: 'gp-wt-return', title: t('worktree.returnTitle'), onClick: onReturn },
+								t('worktree.return'),
+							),
+						)
+					: null,
 			)
 		}
 
@@ -4304,15 +4331,15 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			const [pluginRepo, setPluginRepo] = useState(undefined)
 			const [usingFallback, setUsingFallback] = useState(false)
 			/**
-			 * The directory a successful bind just committed, used until the
-			 * `workingDirectory` projection catches up. Keyed by Session; the
-			 * effect below drops it as soon as the projection moves.
+			 * Panel-local worktree choice: `{ base, path }`, where `base` is the
+			 * Session base directory it was chosen against. A Session move makes
+			 * the choice stale in the same render, before any effect runs.
 			 */
-			const [boundSessionCwd, setBoundSessionCwd] = useState(undefined)
-			const localSessionCwd =
-				boundSessionCwd !== undefined && boundSessionCwd.sessionId === sessionId ? boundSessionCwd.cwd : undefined
-			const baseCwd = localSessionCwd ?? (usingFallback ? pluginRepo : undefined) ?? sessionRepoCwd
-			const cwd = baseCwd
+			const [worktreeChoice, setWorktreeChoice] = useState(undefined)
+			const baseCwd = (usingFallback ? pluginRepo : undefined) ?? sessionRepoCwd
+			const selectedWorktree =
+				worktreeChoice !== undefined && worktreeChoice.base === baseCwd ? worktreeChoice.path : undefined
+			const cwd = selectedWorktree ?? baseCwd
 
 			const [statusVersion, setStatusVersion] = useState(0)
 			const [graphVersion, setGraphVersion] = useState(0)
@@ -4426,13 +4453,10 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				setUsingFallback(false)
 			}, [sessionRepoCwd])
 
-			/** Drop the optimistic cwd once the Session projection opens it. */
+			/** A moved Session starts on its own checkout, not on the old selection. */
 			useEffect(() => {
-				if (boundSessionCwd === undefined) return
-				if (boundSessionCwd.sessionId !== sessionId || boundSessionCwd.from !== sessionRepoCwd) {
-					setBoundSessionCwd(undefined)
-				}
-			}, [boundSessionCwd, sessionId, sessionRepoCwd])
+				setWorktreeChoice(undefined)
+			}, [sessionId, sessionRepoCwd])
 
 			/**
 			 * Everything that names a repository path resets with the effective cwd:
@@ -4467,7 +4491,16 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			const worktreeRows =
 				worktreesValue?.repo === true && Array.isArray(worktreesValue.worktrees) ? worktreesValue.worktrees : []
 			const sessionRoot = worktreesValue?.repo === true ? worktreesValue.root : undefined
-			const viewRoot = repo?.root ?? sessionRoot ?? baseCwd
+			const sessionEntry =
+				worktreeRows.find((entry) => entry.current === true) ??
+				(sessionRoot === undefined ? undefined : worktreeRows.find((entry) => sameWorktreePath(entry.path, sessionRoot)))
+			/** Picking the Session's own checkout is "follow the Session", not a pin. */
+			useEffect(() => {
+				if (selectedWorktree !== undefined && sessionRoot !== undefined && sameWorktreePath(selectedWorktree, sessionRoot)) {
+					setWorktreeChoice(undefined)
+				}
+			}, [selectedWorktree, sessionRoot])
+			const viewRoot = repo?.root ?? selectedWorktree ?? sessionRoot ?? baseCwd
 			const viewEntry =
 				viewRoot === undefined ? undefined : worktreeRows.find((entry) => sameWorktreePath(entry.path, viewRoot))
 			const viewLabel =
@@ -4475,7 +4508,10 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				(repo !== undefined ? branchSummaryOf(repo).label : '') ||
 				worktreeNameOf(viewRoot ?? cwd ?? '')
 			const viewDir = viewEntry?.name ?? worktreeNameOf(viewRoot ?? cwd ?? '')
-			const showWorktreeBar = usingFallback !== true && worktreeRows.length > 1
+			const sessionLabel =
+				worktreeLabelOf(sessionEntry) || worktreeNameOf(sessionRoot ?? baseCwd ?? '') || t('worktree.current')
+			const showWorktreeBar =
+				usingFallback !== true && (worktreeRows.length > 1 || selectedWorktree !== undefined)
 
 			const graph = useGraphFeed(cwd, {
 				all: graphAll,
@@ -4812,49 +4848,68 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			const checkoutBranch = useCallback((name) => run('checkout', { name }, { graph: true }), [run])
 
 			/**
-			 * Move the Session into the chosen registered worktree.
-			 *
-			 * The Host writes the Session's working directory, and the panel then
-			 * follows the Session's `workingDirectory` projection. The Session log
-			 * keeps the choice, so the next visit starts in the same worktree.
+			 * Switch the panel's view to a registered worktree. Choosing the
+			 * Session's own worktree returns to "follow the Session"; this never
+			 * changes what directory the Session works in.
 			 */
-			const bindWorktree = useCallback(
-				async (path) => {
-					if (typeof sessionId !== 'string' || sessionId === '' || typeof path !== 'string' || path === '') {
-						return undefined
-					}
-					const row = worktreeRows.find((entry) => sameWorktreePath(entry.path, path))
-					const name = worktreeLabelOf(row) || worktreeNameOf(path)
-					const outcome = await run(
-						'bindWorktree',
-						{ sessionId, path },
-						{ key: 'bindWorktree', notice: fill(t('worktree.bound'), { name }) },
-					)
-					if (
-						outcome.ok === true
-						&& typeof outcome.value?.cwd === 'string'
-						&& outcome.value.cwd !== ''
-						&& !sameWorktreePath(outcome.value.cwd, sessionRepoCwd)
-					) {
-						setBoundSessionCwd({ sessionId, from: sessionRepoCwd, cwd: outcome.value.cwd })
-					}
-					return outcome
-				},
-				[run, sessionId, sessionRepoCwd, t, worktreeRows],
-			)
-
-			/** Ask before moving the Session; fallback views cannot bind at all. */
-			const openBindConfirm = (path) => {
+			const selectWorktree = (path) => {
 				if (usingFallback === true) return
-				const target = typeof path === 'string' && path !== '' ? path : viewRoot
-				if (typeof target !== 'string' || target === '') return
-				const row = worktreeRows.find((entry) => sameWorktreePath(entry.path, target))
-				if (row?.current === true || sameWorktreePath(target, viewRoot)) return
-				setConfirming({ kind: 'bindWorktree', path: target, name: worktreeLabelOf(row) || worktreeNameOf(target) })
+				if (typeof path !== 'string' || path === '') return
+				const row = worktreeRows.find((entry) => sameWorktreePath(entry.path, path))
+				if (row?.current === true || sameWorktreePath(path, sessionRoot)) {
+					setWorktreeChoice(undefined)
+					return
+				}
+				if (baseCwd === undefined) return
+				setWorktreeChoice({ base: baseCwd, path })
+			}
+
+			const returnToSession = () => setWorktreeChoice(undefined)
+
+			const retryWorktree = () => {
+				status.refresh?.(true, { force: true })
+				refreshWorktrees?.(true)
 			}
 
 			if (cwd === undefined) {
 				return h('div', { className: 'gp-root' }, h('div', { className: 'gp-note' }, t('empty.noRepo')))
+			}
+
+			if (selectedWorktree !== undefined && value !== undefined && value.repo !== true) {
+				return h(
+					'div',
+					{ className: 'gp-root gp-panel' },
+					showWorktreeBar
+						? h(WorktreeBar, {
+								t,
+								rows: worktreeRows,
+								sessionRoot,
+								viewRoot,
+								viewLabel,
+								viewDir,
+								loading: worktreesFeed.loading,
+								busy,
+								viewingOther: true,
+								sessionLabel,
+								onSelect: selectWorktree,
+								onRefresh: refreshWorktrees,
+								onReturn: returnToSession,
+							})
+						: null,
+					h(
+						'div',
+						{ className: 'gp-wt-missing', role: 'alert' },
+						h('span', { className: 'gp-wt-missing-icon' }, h(ChangeConflictIcon, null)),
+						h('span', { className: 'gp-wt-missing-title' }, t('worktree.missingTitle')),
+						h('span', { className: 'gp-wt-missing-hint' }, fill(t('worktree.missingHint'), { path: selectedWorktree })),
+						h(
+							'div',
+							{ className: 'gp-wt-missing-actions' },
+							h('button', { type: 'button', className: 'gp-primary', onClick: returnToSession }, t('worktree.return')),
+							h('button', { type: 'button', className: 'gp-wt-retry', onClick: retryWorktree }, t('worktree.retry')),
+						),
+					),
+				)
 			}
 
 			if (value !== undefined && value.repo !== true) {
@@ -4897,16 +4952,20 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 						{ className: 'gp-main' },
 						showWorktreeBar
 							? h(WorktreeBar, {
-									t,
-									rows: worktreeRows,
-									viewRoot,
-									viewLabel,
-									viewDir,
-									loading: worktreesFeed.loading,
-									busy,
-									onSelect: openBindConfirm,
-									onRefresh: refreshWorktrees,
-								})
+								t,
+								rows: worktreeRows,
+								sessionRoot,
+								viewRoot,
+								viewLabel,
+								viewDir,
+								loading: worktreesFeed.loading,
+								busy,
+								viewingOther: selectedWorktree !== undefined,
+								sessionLabel,
+								onSelect: selectWorktree,
+								onRefresh: refreshWorktrees,
+								onReturn: returnToSession,
+							})
 							: null,
 						h(CommitBox, {
 							// The draft message belongs to one checkout: remount on switch.
@@ -5006,7 +5065,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 										pending: checkoutPending?.name,
 										placement: 'up',
 										onCheckout: checkoutBranch,
-										onEnterWorktree: openBindConfirm,
+										onViewWorktree: usingFallback === true ? undefined : selectWorktree,
 									}),
 							h(
 								IconButton,
@@ -5158,10 +5217,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							busy,
 							onCancel: () => setConfirming(undefined),
 							onConfirm: () => {
-								if (confirming.kind === 'bindWorktree') {
-									bindWorktree(confirming.path)
-									return
-								}
 								/** One request per confirmation, so a stale row cannot widen it. */
 								let request
 								let count
@@ -5197,8 +5252,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		let confirmSequence = 0
 
 		/**
-		 * The confirmation dialog: discards and moving the Session into another
-		 * worktree never happen on one click.
+		 * The confirmation dialog: a discard never happens on one click.
 		 *
 		 * It is a real window-level modal, portaled to <body>, not a card squeezed
 		 * into the narrow Git column. The layout follows the local Claude skin:
@@ -5209,7 +5263,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		 * @returns {object} the dialog.
 		 */
 		function ConfirmDialog({ t, confirming, repo, busy, onCancel, onConfirm }) {
-			const binding = confirming.kind === 'bindWorktree'
 			const discardingOne = confirming.kind === 'discardOne'
 			const counts = repo?.counts ?? {}
 			const untrackedCount = repo?.untracked?.length ?? counts.untracked ?? 0
@@ -5220,27 +5273,21 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				&& (confirming.newFile === true
 					|| confirming.group === 'untracked'
 					|| (confirming.request?.untracked?.length ?? 0) > 0)
-			const title = binding
-				? fill(t('confirm.bindTitle'), { name: confirming.name ?? worktreeNameOf(confirming.path) })
-				: discardingOne
-					? t('confirm.discardOne')
-					: t('confirm.discardAll')
-			const text = binding
-				? t('confirm.bindBody')
-				: discardingOne
-					? t(newFile ? 'confirm.discardNewBody' : 'confirm.discardOneBody')
-					: fill(
-							t(
-								untrackedCount > 0 && trackedCount > 0
-									? 'confirm.discardAllBody'
-									: untrackedCount > 0
-										? 'confirm.discardAllUntrackedBody'
-										: 'confirm.discardAllTrackedBody',
-							),
-							{ count: totalCount },
-						)
-			const label = binding ? t('worktree.bindAction') : t('confirm.discard')
-			const targetPath = binding || discardingOne ? String(confirming.path ?? '') : ''
+			const title = discardingOne ? t('confirm.discardOne') : t('confirm.discardAll')
+			const text = discardingOne
+				? t(newFile ? 'confirm.discardNewBody' : 'confirm.discardOneBody')
+				: fill(
+						t(
+							untrackedCount > 0 && trackedCount > 0
+								? 'confirm.discardAllBody'
+								: untrackedCount > 0
+									? 'confirm.discardAllUntrackedBody'
+									: 'confirm.discardAllTrackedBody',
+						),
+						{ count: totalCount },
+					)
+			const label = t('confirm.discard')
+			const targetPath = discardingOne ? String(confirming.path ?? '') : ''
 			const dialogRef = useRef(null)
 			// One dialog can be open per mounted panel; a per-mount suffix keeps
 			// their aria ids from colliding when two Chat views coexist.
@@ -5347,7 +5394,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 									h(
 										'span',
 										{ className: 'gp-confirm-target-icon', 'aria-hidden': 'true' },
-										binding ? h(WorktreeIcon, { size: 16 }) : h(FileTypeIcon, { path: targetPath }),
+										h(FileTypeIcon, { path: targetPath }),
 									),
 									h('span', { className: 'gp-confirm-target-path', title: targetPath }, targetPath),
 								),
@@ -5370,7 +5417,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							'button',
 							{
 								type: 'button',
-								className: binding ? 'gp-primary' : 'gp-danger',
+								className: 'gp-danger',
 								disabled: busy === true,
 								'aria-busy': busy === true ? true : undefined,
 								onClick: onConfirm,
@@ -5410,7 +5457,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		 * so the menu opens upward (`placement="up"`); a downward popover would be
 		 * clipped by the sidebar.
 		 */
-		function BranchMenu({ t, repo, busy, pending, onCheckout, onEnterWorktree, placement }) {
+		function BranchMenu({ t, repo, busy, pending, onCheckout, onViewWorktree, placement }) {
 			const [open, setOpen] = useState(false)
 			const [branches, setBranches] = useState(undefined)
 			const [loadingRefs, setLoadingRefs] = useState(false)
@@ -5521,21 +5568,21 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							(branches?.local ?? []).map((branch) => {
 								const target = branchActionOf(branch, repo.root)
 								const occupiedName = target.kind === 'worktree' ? worktreeNameOf(target.path) : ''
-								const canEnter = target.kind !== 'worktree' || typeof onEnterWorktree === 'function'
+								const canNavigate = target.kind !== 'worktree' || typeof onViewWorktree === 'function'
 								return h(
 									'button',
 									{
 										key: branch.name,
 										type: 'button',
 										role: 'menuitem',
-										disabled: busy || target.kind === 'current' || canEnter !== true,
+										disabled: busy || target.kind === 'current' || canNavigate !== true,
 										title:
 											target.kind === 'worktree'
 												? fill(t('branch.openWorktree'), { name: target.path })
 												: undefined,
 										onClick: () => {
 											setOpen(false)
-											if (target.kind === 'worktree') onEnterWorktree?.(target.path)
+											if (target.kind === 'worktree') onViewWorktree?.(target.path)
 											else if (target.kind === 'checkout') onCheckout(branch.name)
 										},
 									},

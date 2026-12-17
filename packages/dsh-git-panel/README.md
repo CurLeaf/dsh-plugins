@@ -1,6 +1,6 @@
 # @qzsy/dsh-git-panel
 
-对话右侧的一个 **Git 面板**（与会话面板并排）：当前会话工作目录的改动、提交框、暂存/丢弃、改动预览标签页，和一张提交分支图。会话被 Agent 移进 linked worktree 时，面板跟着当前工作树走；同一仓库有多个 worktree 时，面板顶部的工作树选择器列出它们，选一行确认后就会把会话的工作目录切过去——这个绑定随会话保存。
+对话右侧的一个 **Git 面板**（与会话面板并排）：当前会话工作目录的改动、提交框、暂存/丢弃、改动预览标签页，和一张提交分支图。会话被 Agent 移进 linked worktree 时，面板跟着当前工作树走；同一仓库有多个 worktree 时，可以在面板里看清并只读切换它们（不改变会话的工作目录）。
 
 功能与交互按本机 Cursor IDE 的 Git 模块对齐——它的源码控制面板（`CHANGES`）加上面板底下那张源码控制图（`GRAPH`）。差别在落点：Cursor 把它放在左侧活动栏；这里把完整面板放在对话右侧的旁侧列里，改动预览仍是右侧栏的标签页。
 
@@ -23,7 +23,7 @@
 
 样式以 Claude 系的会话面板为参照收简：面板仍是一张卡片，内部按提交框、改动、分支图用发丝线分区；强调色换成宿主品牌色，文件图标改用 VSCode Icons（保留官方亮暗变体），分支、标签与计数不再使用带底色的胶囊；字体、圆角、表面、文字和分隔线都取宿主 token（`--dsw-radius-*`、`--dsw-font-family`、`--dsw-alias-*`），亮色与暗色主题自动跟随。容器宽到能容纳两栏时（≥720px），提交框与改动在左、分支图在右并排；窄栏仍按上下分区，分支图保留可拖拽的高度和单独滚动。
 
-所有丢弃和让会话进入 worktree 都要点一次确认才执行——不会一点就掉改动。确认框 portal 到窗口中央，不再挤在侧栏内：Claude 风格的 16px 圆角卡片、衬线标题与克制间距，说明下面用一条浅底目标行列出将受影响的文件路径或工作树路径；文件尚未提交时文案会直接说明「丢弃后会被删除」，全部丢弃时只提真正会受影响的类别。破坏性动作是低饱和红字胶囊，非破坏性动作走 Claude 品牌强调色胶囊，不再用整块大红按钮。默认焦点落在「取消」，Esc 或点遮罩取消，Tab 只在两个决定之间循环，关闭后焦点回到触发它的按钮（悬停按钮已隐藏时回到那一行）；确认后真的执行：已跟踪文件回到上一次提交，未跟踪与「已暂存的新文件」连内容一起删掉，列表随即刷新。
+所有丢弃都要点一次确认才执行——不会一点就掉改动。确认框 portal 到窗口中央，不再挤在侧栏内：Claude 风格的 16px 圆角卡片、衬线标题与克制间距，说明下面用一条浅底目标行列出将受影响的文件路径；文件尚未提交时文案会直接说明「丢弃后会被删除」，全部丢弃时只提真正会受影响的类别。破坏性动作是低饱和红字胶囊，不再用整块大红按钮。默认焦点落在「取消」，Esc 或点遮罩取消，Tab 只在两个决定之间循环，关闭后焦点回到触发它的按钮（悬停按钮已隐藏时回到那一行）；确认后真的执行：已跟踪文件回到上一次提交，未跟踪与「已暂存的新文件」连内容一起删掉，列表随即刷新。
 
 ## 多 worktree
 
@@ -31,12 +31,13 @@
 
 同一个仓库注册了多个 worktree 时，面板顶部会出现一条紧凑的**工作树胶囊**（只有一个 worktree 时不出现）：
 
-- 胶囊显示当前分支（游离 HEAD 时显示短 hash）和目录名；展开后列出 `git worktree list --porcelain -z` 读到的同仓库 worktree，带「当前会话 / 主工作树 / 已锁定 / 可清理 / 目录不存在」等标记。悬停给完整路径；裸仓库、可清理和目录不存在的项不可进入。菜单顶部写明「点一行让会话进入该工作树（会先确认）」。
+- 胶囊显示当前分支（游离 HEAD 时显示短 hash）和目录名；展开后列出 `git worktree list --porcelain -z` 读到的同仓库 worktree，带「当前会话 / 主工作树 / 已锁定 / 可清理 / 目录不存在」等标记。悬停给完整路径；裸仓库、可清理和目录不存在的项不可查看。菜单顶部写明「点一行只切换面板视图」。
 - 选择器打开时才重读列表；它不跟着 4 秒的状态轮询走。面板的手动刷新也会重读。
-- **点选工作树 = 绑定会话**：点一行会先弹一次确认；确认后由 Host 通过 `ctx.workingDirectory.set` 把 Session 的当前目录切到这个工作树，并写入 Session 日志的 `workspace-root/change`。面板随后通过 `workingDirectory` 投影跟随，下一次请求时模型会收到目录变更通知；这个绑定是持久化的，重新打开该会话仍会落在这个工作树。面板不再提供“只切换视图、不改会话”的只读模式，面板看到的始终是会话当前所在的工作树。Host 只接受 `git worktree list` 中登记的、存在的非裸、非 prunable 工作树，并且会话当前必须也在同一仓库（共享同一个 `commonDir`）；会话不在仓库里、目录已经丢失或仓库无法确认时都会拒绝，不会把会话跨项目移走。
-- 切换前后，仓库绑定的状态按 cwd 隔离：CommitBox 的草稿会随 cwd 重新挂载，选中的提交、丢弃确认、提示和进行中的写操作状态都会清空；旧 worktree 的在途响应不会把 status 写进新视图。分支图、status、写操作和 diff 标签都跟着会话当前的工作树走。
-- 分支菜单知道一个本地分支被哪个 worktree 检出（`%(worktreepath)`）：被别的 worktree 占用的分支不再发 `git checkout`，点击会打开确认、让会话进入那个 worktree。Host 的 `checkout` 也把 Git 的 “already used by worktree / already checked out at” 映射为结构化的 `branch-in-use`（带 `branch` 与 `worktree`），即使占用信息过期，界面也不会只展示一行原始 fatal。
-- 本期**不做**在面板里创建 / 删除 / prune worktree；绑定动作只移动已有的已登记工作树，不创建新 worktree。
+- **切换只改变面板的视图作用域**：不写 Session 的 working directory，不给模型排变更通知。正在看别的 worktree 时，提交框/CHANGES 上方会显示“正在查看 X · 会话仍在 Y”横幅和「回到会话」按钮。
+- 切换前后，仓库绑定的状态按 cwd 隔离：CommitBox 的草稿会随 cwd 重新挂载，选中的提交、丢弃确认、提示和进行中的写操作状态都会清空；旧 worktree 的在途响应不会把 status 写进新视图。分支图、status、写操作和 diff 标签都跟着当前选中的 worktree 走。
+- 分支菜单知道一个本地分支被哪个 worktree 检出（`%(worktreepath)`）：被别的 worktree 占用的分支不再发 `git checkout`，点击直接把面板切到那个 worktree。Host 的 `checkout` 也把 Git 的 “already used by worktree / already checked out at” 映射为结构化的 `branch-in-use`（带 `branch` 与 `worktree`），即使占用信息过期，界面也不会只展示一行原始 fatal。
+- 选中的 worktree 目录被删除或损坏时，面板显示「此工作树已不存在」，给出「回到会话」与「重试」，不会静默切换到插件自己的检出或其他仓库。
+- 本期**不做**在面板里创建 / 删除 / prune worktree，也不改 Session 当前目录；工作树的创建与进入交给宿主自己的 worktree 工具（会话进入后 `workingDirectory` 投影变化，面板自动跟随）。
 
 ## 对话右侧的 Git 面板
 
@@ -93,14 +94,13 @@ node scripts/build-file-icons.mjs
 
 脚本按固定版本和 tarball 完整性下载图标包，只挑选 `EXTENSIONS` / `FILE_NAMES` 里的条目，替换生成块、不动 `lib/client.js` 其余部分。授权与署名见 `THIRD_PARTY_NOTICES.md`。
 
-Host 半只做 git 与 Session 目录：读（`meta` / `status` / `graph` / `diff` / `commitDetail` / `branches` / `worktrees`）与写（`stage` / `unstage` / `discard` / `commit` / `undoCommit` / `network` / `checkout` / `stash` / `bindWorktree`）。浏览器半只渲染和调它。
+Host 半只做 git：读（`meta` / `status` / `graph` / `diff` / `commitDetail` / `branches` / `worktrees`）与写（`stage` / `unstage` / `discard` / `commit` / `undoCommit` / `network` / `checkout` / `stash`）。浏览器半只渲染和调它。
 
 安全边界都在 Host 半：
 
 - 路由只通过 `connection` 服务注册，走和其它 Host 功能一样的 Host/Origin 栅栏 + 登录 cookie。
 - `cwd` 必须是绝对目录，且解析后落在 Git 工作树里。
 - `cwd` 解析出的 `commonDir` 决定 worktree 列表属于哪个仓库；每个 worktree 的 `current` 按工作树顶层（不是调用方的子目录）比较。
-- `bindWorktree` 的目标必须是当前面板所看仓库的已登记工作树；它调用宿主 `workingDirectory` 服务并检查会话的 Agent，不直接写 Session 文件。会话当前不在同一仓库（或不在仓库里）时拒绝，避免把会话跨项目移走；会话仓库探测失败、超时或结果无法确定时也拒绝。
 - 写操作点名的每个路径都要在仓库根内重新解析，`..`、绝对路径、软链逃逸一律在 git 跑起来之前拒绝。
 - 命令一律用参数数组 spawn（不过 shell），环境变量洗过：无交互提示、无分页器、C locale。
 - 提交信息从 stdin 进去（`git commit -F -`），所以换行、引号、`$(...)` 都不会被任何一层改写。
@@ -134,7 +134,6 @@ node --test test/*.test.mjs
 - `test/host.test.mjs`：NUL 分帧解析（porcelain v2 / numstat -z / `%D` 装饰）、路径逃逸拒绝、真临时仓库里的
   status → stage → unstage → discard、提交（含 smart commit）→ graph → commitDetail、diff 三种范围、
   分支列表与切换、linked worktree 各自独立的 status / index 与 worktree 列表、分支占用和 `branch-in-use`、
-  `bindWorktree` 把会话移进已登记工作树（以及拒绝未登记路径、跨仓库目标、会话不在仓库、无法确认会话仓库和缺少 Session 服务的宿主）、
   undoCommit 退回归暂存区、stash 往返、非仓库目录答 `repo:false`、discard 在目录权限拒绝时给出 `permission-denied`、
   路由注册与错误信封。
 - `test/client.test.mjs`：用桩 loader 跑真实 `lib/client.js`，断言改动预览标签页的 id/kind/优先级、
@@ -144,7 +143,7 @@ node --test test/*.test.mjs
 
 ## 已知边界
 
-- 只看当前会话工作目录所在仓库；同一仓库的 linked worktree 可以在顶部胶囊里选择并进入，但多仓库工作区仍不会并列显示。
+- 只看当前会话工作目录所在仓库；同一仓库的 linked worktree 可以在顶部胶囊里查看/切换，但多仓库工作区仍不会并列显示。
 - 已删除的图片没有工作区文件可画，点行仍是二进制 diff 提示，不做「旧版本图片」预览。
 - 不做 hunk 级暂存（Cursor / VS Code 的 `stageSelectedRanges`）、不做编辑器内联 blame、不做合并编辑器。
 - 提交图按 `--date-order` 分页懒加载（每页 60 条，滚到底取下一页，不设总条数上限），节点动画与悬停统计不做。
@@ -156,5 +155,5 @@ node --test test/*.test.mjs
   Host 动作，后者在 Web 端没有对应能力。
 - `network`（抓取/拉取/推送）依赖本机 git 的凭据配置；没有可用凭据时把 git 的 stderr 原样报出来。
 - 工作树列表依赖 `git worktree list --porcelain -z`；很老的 Git 若没有 `-z`，面板不会出现工作树胶囊，其余功能照常。
-- 工作树选择器里的裸仓库、可清理和目录不存在项不可进入；会话**自己所在**的 worktree 被外部删除时，仍沿用原有“会话目录不在仓库就回退到插件检出”的策略。
-- 绑定会话依赖宿主提供 `workingDirectory` 服务以及 `agents` / `sessionController` 之一：缺少 `workingDirectory` 或会话解析服务时以 `bind-unavailable` 报错，会话无法加载或解析时以 `session-unavailable` 报错（错误行会附上宿主给出的原因），会话工作目录不在仓库中时以 `session-not-in-repo` 报错。面板在回退到插件自己的检出（会话不在任何仓库中）时不显示工作树选择器。面板绑定不会补写 worktree 服务的进入记录：把一个本会话从未通过 worktree 服务创建或进入过的工作树绑定进来后，模型的 `exit_worktree` 仍不会把它当作可退出的记录；需要保留这条路径时请用 worktree 服务自己的进入操作，或在面板中选择该工作树再进入。
+- 工作树选择器里的裸仓库、可清理和目录不存在项不可查看；会话**自己所在**的 worktree 被外部删除时，仍沿用原有“会话目录不在仓库就回退到插件检出”的策略。
+- 面板不写 Session 的 working directory：切换面板里的工作树只改变查看范围；会话要在 worktree 之间切换，使用宿主自己的 worktree 工具或其它方式，面板通过 `workingDirectory` 投影跟随。
