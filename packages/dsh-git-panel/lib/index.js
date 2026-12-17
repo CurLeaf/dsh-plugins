@@ -10,6 +10,7 @@
  *   read      status · numstat · graph · diff · commit detail · branches · worktrees
  *   write     stage · unstage · discard · commit · amend · undo commit
  *             fetch · pull · push · sync · checkout · stash · stash pop
+ *             bindWorktree (moves a named Session into a registered worktree)
  *
  * The action vocabulary and its payload shape are modelled on the Git module of
  * the local Cursor IDE (its bundled `extensions/git` — 154 contributed
@@ -276,6 +277,70 @@ async function locateRepository(cwd, signal) {
 	// `--git-common-dir` is relative to `cwd` in the main worktree (and can be
 	// `../../.git` from a subdirectory); in a linked worktree Git prints it
 	// absolute. Resolving against `cwd` handles both.
+	const sharedDir = commonDir === undefined || commonDir === '' ? join(root, '.git') : resolve(cwd, commonDir)
+	return {
+		repo: true,
+		root,
+		gitDir: absoluteGitDir,
+		commonDir: sharedDir,
+		name: basename(root),
+	}
+}
+
+/**
+ * Resolve the repository a Session's current directory belongs to for the
+ * binding action.
+ *
+ * Unlike {@link locateRepository}, an answer that cannot be determined is an
+ * error, not `repo: false`: a missing directory, an unreadable Git directory,
+ * a spawn failure or a timeout must never skip the same-repository check and
+ * let the action move a Session across projects. A plain directory outside
+ * every repository is still the normal `repo: false` answer.
+ * @param {string} cwd - Session working directory.
+ * @param {AbortSignal} [signal] - request signal.
+ * @returns {Promise<object>} `{ repo: false }` or the repository facts.
+ */
+async function sessionRepositoryOf(cwd, signal) {
+	let info
+	try {
+		info = await stat(cwd)
+	} catch (error) {
+		if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return { repo: false }
+		const detail = error instanceof Error ? error.message : String(error)
+		throw new PanelError('session-unavailable', 'could not inspect the Session directory', { reason: detail })
+	}
+	if (info.isDirectory() !== true) return { repo: false }
+
+	let probe
+	try {
+		probe = await runGit(
+			cwd,
+			['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'],
+			{ signal },
+		)
+	} catch (error) {
+		if (signal?.aborted === true) throw error
+		const detail = error instanceof Error ? error.message : String(error)
+		throw new PanelError('session-unavailable', 'could not read the Session repository', { reason: detail })
+	}
+	if (probe.capped === true) {
+		throw new PanelError('session-unavailable', 'reading the Session repository timed out', {
+			reason: 'git rev-parse did not finish',
+		})
+	}
+	if (probe.exitCode !== 0) {
+		const detail = probe.stderr.trim()
+		if (/not a git repository/iu.test(detail)) return { repo: false }
+		throw new PanelError(
+			'session-unavailable',
+			detail || `git rev-parse failed with exit code ${probe.exitCode}`,
+			{ reason: detail || `git rev-parse exit ${probe.exitCode}` },
+		)
+	}
+	const [inside, top, gitDir, commonDir] = probe.stdout.split('\n').map((line) => line.trim())
+	if (inside !== 'true' || top === undefined || top === '') return { repo: false }
+	const root = resolve(top)
+	const absoluteGitDir = gitDir === undefined || gitDir === '' ? join(root, '.git') : resolve(gitDir)
 	const sharedDir = commonDir === undefined || commonDir === '' ? join(root, '.git') : resolve(cwd, commonDir)
 	return {
 		repo: true,
@@ -634,6 +699,126 @@ async function worktrees(cwd, request, signal) {
 		commonDir: repository.commonDir,
 		worktrees: rows,
 	}
+}
+
+/**
+ * Move one Session's working directory into a registered worktree.
+ *
+ * The panel follows the Session through the `workingDirectory` projection; by
+ * writing the Session's directory, this action makes the binding durable in the
+ * Session log. A later Host move or `enter_worktree` is still followed, so the
+ * panel reads the Session's current directory rather than pinning its own copy.
+ *
+ * The target must be a path Git currently registers as a work tree of the
+ * repository the panel is showing, not an arbitrary directory. The Session's
+ * own checkout must be in that same repository (one common Git directory);
+ * a Session whose directory is gone or outside a repository is refused rather
+ * than moved across projects. A cold Session is resumed through the Session
+ * controller when one is available.
+ * @param {string} cwd - repository directory the panel is showing.
+ * @param {object} request - `{ sessionId, path }`.
+ * @param {AbortSignal} [signal] - request signal.
+ * @param {Function} [serviceOf] - optional host Service resolver.
+ * @returns {Promise<object>} the committed directory and its worktree facts.
+ */
+async function bindWorktree(cwd, request, signal, serviceOf) {
+	const sessionId = typeof request.sessionId === 'string' ? request.sessionId : ''
+	if (sessionId === '' || sessionId.length > 256) {
+		throw new PanelError('bad-session', 'sessionId must name one Session')
+	}
+	if (
+		typeof request.path !== 'string'
+		|| request.path === ''
+		|| request.path.length > MAX_PATH_LENGTH
+		|| !isAbsolute(request.path)
+	) {
+		throw new PanelError('bad-worktree', 'path must be an absolute worktree path')
+	}
+	const workingDirectory = serviceOf?.('workingDirectory')
+	const agents = serviceOf?.('agents')
+	const sessionController = serviceOf?.('sessionController')
+	const canResolve = typeof agents?.get === 'function' || typeof sessionController?.resolveAgent === 'function'
+	if (
+		!canResolve
+		|| workingDirectory === undefined
+		|| workingDirectory === null
+		|| typeof workingDirectory.get !== 'function'
+		|| typeof workingDirectory.set !== 'function'
+	) {
+		throw new PanelError('bind-unavailable', 'this Host does not expose the agents and workingDirectory services')
+	}
+
+	// The worktree list belongs to the repository the panel is showing. Running
+	// it from `cwd` keeps the target on the same list the selector rendered.
+	let repository
+	try {
+		repository = await locateRepository(cwd, signal)
+	} catch (error) {
+		if (signal?.aborted === true) throw error
+		throw new PanelError('worktree-unavailable', error instanceof Error ? error.message : String(error))
+	}
+	if (repository.repo !== true) {
+		throw new PanelError('worktree-unavailable', 'the current view is not a Git work tree')
+	}
+	const listed = await runGit(cwd, ['worktree', 'list', '--porcelain', '-z'], { signal })
+	if (listed.exitCode !== 0) {
+		throw new PanelError('git-failed', listed.stderr.trim() || 'git worktree list failed')
+	}
+	const rows = parseWorktreeList(listed.stdout, repository.root)
+	const targetKey = pathKey(request.path)
+	const row = rows.find((entry) => pathKey(entry.path) === targetKey)
+	if (row === undefined) {
+		throw new PanelError('worktree-unavailable', 'the path is not a registered work tree of this repository')
+	}
+	if (row.bare === true) throw new PanelError('worktree-unavailable', 'a bare repository cannot receive a Session')
+	if (row.prunable === true) throw new PanelError('worktree-unavailable', 'a prunable work tree cannot receive a Session')
+	if (existsSync(row.path) !== true) {
+		throw new PanelError('worktree-unavailable', `the work tree does not exist: ${row.path}`)
+	}
+
+	let agent = typeof agents?.get === 'function' ? agents.get(sessionId) : undefined
+	if ((agent === undefined || agent === null) && typeof sessionController?.resolveAgent === 'function') {
+		const resolved = await sessionController.resolveAgent(sessionId)
+		if (resolved?.agent === undefined) {
+			throw new PanelError('session-unavailable', resolved?.error?.message ?? 'the Session is not loaded', {
+				reason: resolved?.error?.message ?? '',
+			})
+		}
+		agent = resolved.agent
+	}
+	if (agent === undefined || agent === null) {
+		throw new PanelError('session-unavailable', 'the Session is not loaded')
+	}
+
+	const sessionCwd = workingDirectory.get(agent.session)
+	const target = row.path
+	if (pathKey(sessionCwd) === pathKey(target)) {
+		return { cwd: sessionCwd, path: target, changed: false, branch: row.branch ?? null, detached: row.detached === true }
+	}
+	// A repository-scoped panel must not move a Session out of another project.
+	const sessionRepository = await sessionRepositoryOf(sessionCwd, signal)
+	if (sessionRepository.repo !== true) {
+		throw new PanelError('session-not-in-repo', 'the Session working directory is not inside a Git work tree')
+	}
+	if (pathKey(sessionRepository.commonDir) !== pathKey(repository.commonDir)) {
+		throw new PanelError('different-repo', 'the work tree belongs to another repository than the Session')
+	}
+
+	let next
+	try {
+		next = await workingDirectory.set(agent, target, signal)
+	} catch (error) {
+		if (error instanceof PanelError) throw error
+		const code = typeof error?.code === 'string' ? error.code : ''
+		if (code === 'WORKING_DIRECTORY_NOT_FOUND') {
+			throw new PanelError('worktree-unavailable', error.message, { reason: error.message })
+		}
+		if (code === 'WORKING_DIRECTORY_UNAVAILABLE') {
+			throw new PanelError('session-unavailable', error.message, { reason: error.message })
+		}
+		throw new PanelError('bind-failed', error instanceof Error ? error.message : String(error))
+	}
+	return { cwd: next, path: target, changed: true, branch: row.branch ?? null, detached: row.detached === true }
 }
 
 /**
@@ -1363,15 +1548,18 @@ const ACTIONS = new Map([
 	['network', 'write'],
 	['checkout', 'write'],
 	['stash', 'write'],
+	['bindWorktree', 'write'],
 ])
 
 /**
  * Dispatch one request.
  * @param {object} request - parsed body.
  * @param {AbortSignal} signal - request signal.
+ * @param {Function} [serviceOf] - optional Host Service resolver, needed only
+ *   by actions that touch Session state (`bindWorktree`).
  * @returns {Promise<object>} the value to wrap in `{ ok: true, value }`.
  */
-export async function perform(request, signal) {
+export async function perform(request, signal, serviceOf = undefined) {
 	if (request === null || typeof request !== 'object' || Array.isArray(request)) {
 		throw new PanelError('bad-request', 'body must be a JSON object')
 	}
@@ -1417,6 +1605,8 @@ export async function perform(request, signal) {
 			return checkout(cwd, request, signal)
 		case 'stash':
 			return stash(cwd, request, signal)
+		case 'bindWorktree':
+			return bindWorktree(cwd, request, signal, serviceOf)
 		default:
 			throw new PanelError('bad-action', `unknown action: ${action}`)
 	}
@@ -1466,7 +1656,11 @@ export function apply(ctx) {
 							return Response.json(fail(new PanelError('bad-request', 'body must be JSON')))
 						}
 						try {
-							return Response.json(ok(await perform(payload, request.signal)))
+							// Resolve Session services lazily: the route stays
+							// registered on a host that does not expose them, and
+							// the binding action reports `bind-unavailable` there.
+							const services = (name) => (typeof ctx.get === 'function' ? ctx.get(name) : undefined)
+							return Response.json(ok(await perform(payload, request.signal, services)))
 						} catch (error) {
 							return Response.json(fail(error))
 						}

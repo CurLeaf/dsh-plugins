@@ -214,7 +214,7 @@ fatal: 'feat/search' is already used by worktree at '.../dsh-7a3e'
 **后续（P2）**
 
 - 面板内创建 / 删除 / prune worktree：需要重新校验登记、拒绝强删、设计确认流程；如果接 DSH 的 worktree 服务，要走它的会话记录、路径池和归档清理，而不是平行造一套。
-- “让会话进入此 worktree”显式动作：调用 DSH 的 working directory / worktree 能力，单独确认，不和“切换面板视图”混在一起。
+- ~~“让会话进入此 worktree”显式动作~~ → 0.3.8 已实现：横幅上的「让会话进入」和选择器行内的进入图标都会单独确认，Host `bindWorktree` 调用 `workingDirectory.set` 并把目录写进 Session 日志；它仍不和“切换面板视图”混在一起，也不自动搬 Session。
 - 多 worktree 改动聚合视图；stash 视图（仓库共享）。
 
 ## 7. 推进顺序
