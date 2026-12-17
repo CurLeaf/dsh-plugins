@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 import { __internals, apply, perform } from '../lib/index.js'
 
-const { containedPath, parseDecorations, parseGraph, parseNumstat, parseRefList, parseStatus, parseWorktreeList } = __internals
+const { commitFiles, containedPath, parseDecorations, parseGraph, parseNumstat, parseRefList, parseStatus, parseWorktreeList } = __internals
 
 const SIGNAL = new AbortController().signal
 /** The checkout these tests run from; the Host resolves the same root. */
@@ -108,6 +108,17 @@ test('parseNumstat handles plain, binary and rename records', () => {
 
 	const renamed = parseNumstat(['2\t0\t', 'old.js', 'new.js', ''].join('\u0000'))
 	assert.equal(renamed.get('new.js').additions, 2)
+})
+
+test('commitFiles keeps the numstat paths of a merge commit', () => {
+	// A merge can have an empty --name-status output while --numstat still names
+	// the first-parent diff; dropping those rows would make a merge look empty.
+	const rows = commitFiles('1\t0\tfeature.txt\0', '')
+	assert.equal(rows.length, 1)
+	assert.equal(rows[0].path, 'feature.txt')
+	assert.equal(rows[0].status, 'M')
+	assert.equal(rows[0].additions, 1)
+	assert.equal(rows[0].deletions, 0)
 })
 
 test('parseGraph reads commits, parents and decorations', () => {

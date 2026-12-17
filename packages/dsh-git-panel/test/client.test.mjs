@@ -47,6 +47,7 @@ function stubReact() {
 		Fragment: Symbol('Fragment'),
 		useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
 		useEffect: () => {},
+		useLayoutEffect: () => {},
 		useMemo: (factory) => factory(),
 		useCallback: (fn) => fn,
 		useRef: (initial) => ({ current: initial }),
@@ -871,6 +872,195 @@ test('a row with three remote refs collapses them into one counted cloud', () =>
 	const rendered = plugin.__test.Refs({ refs, upstream: 'origin/main', all: true, t: (key) => key })
 	assert.equal(rendered[1].props.className, 'gp-ref remote compact')
 	assert.equal(rendered[1].children[0].children[0], '3')
+})
+
+test('commitStats totals a commit menu’s file, addition and deletion figures', () => {
+	const { plugin } = loadClient()
+	const stats = plugin.__test.commitStats([
+		{ path: 'a.php', additions: 30, deletions: 5 },
+		{ path: 'b.php', additions: 25, deletions: 5 },
+		{ path: 'logo.png', additions: 0, deletions: 0, binary: true },
+		{ path: 'odd.ts', additions: 'nope', deletions: undefined },
+	])
+	assert.deepEqual(plain(stats), { files: 4, additions: 55, deletions: 10 })
+	assert.deepEqual(plain(plugin.__test.commitStats(undefined)), { files: 0, additions: 0, deletions: 0 })
+})
+
+test('the commit hover card opens beside a row and clamps inside narrow windows', () => {
+	const { plugin } = loadClient()
+	const place = plugin.__test.commitTipPosition
+	const beside = place(
+		{ left: 1000, right: 1280, top: 200, bottom: 236 },
+		{ width: 420, height: 300 },
+		{ width: 1280, height: 800 },
+	)
+	assert.deepEqual(plain(beside), { left: 572, top: 200, side: 'left' })
+
+	const below = place(
+		{ left: 200, right: 560, top: 100, bottom: 136 },
+		{ width: 420, height: 300 },
+		{ width: 600, height: 900 },
+	)
+	assert.deepEqual(plain(below), { left: 140, top: 144, side: 'below' })
+
+	const above = place(
+		{ left: 40, right: 460, top: 300, bottom: 340 },
+		{ width: 420, height: 300 },
+		{ width: 500, height: 600 },
+	)
+	assert.equal(above.side, 'above')
+	assert.equal(above.top, 12, 'the card starts at the window margin, never off-screen')
+	assert.equal(above.left, 40)
+
+	const tall = place(
+		{ left: 1000, right: 1280, top: 600, bottom: 636 },
+		{ width: 420, height: 780 },
+		{ width: 1280, height: 800 },
+	)
+	assert.equal(tall.side, 'left')
+	assert.equal(tall.top, 12)
+})
+
+test('the commit hover card carries every piece of the reference card, in order', async () => {
+	const { plugin } = loadClient()
+	const { CommitTip, messages } = plugin.__test
+	const t = (key) => messages.zh[key] ?? key
+	const now = Date.now()
+	const commit = {
+		hash: '1b45c32abcdef0123456789abcdef01234567',
+		short: '1b45c32',
+		author: 'curleaf',
+		at: Math.floor(now / 1000),
+		subject: 'fix(tenant): 修正卖场公众号网页授权域名并补配置校验',
+		body: '多租户下场景域名此前被部署级 WAP_DOMAIN 覆盖。\n同时补齐格式校验。',
+		refs: [
+			{ kind: 'head', name: 'master' },
+			{ kind: 'remote', name: 'origin/master' },
+		],
+	}
+	const files = [
+		{ path: 'a.php', additions: 30, deletions: 5 },
+		{ path: 'b.php', additions: 25, deletions: 5 },
+	]
+	const copied = []
+	const card = CommitTip({
+		t,
+		commit,
+		load: { hash: commit.hash, status: 'ready', detail: { commit: { hash: commit.hash, files } } },
+		anchor: { left: 1000, right: 1280, top: 200, bottom: 236 },
+		onCopy: (value) => copied.push(value.hash),
+	})
+	assert.equal(card.props.className, 'gp-commit-tip')
+	assert.equal(card.props.role, 'dialog', 'the card may hold the copy action, so it is a non-modal dialog')
+	assert.equal(card.props['aria-label'], commit.subject)
+	assert.equal(card.props.tabIndex, -1, 'Tab from the focused row can land on the card and read its label')
+	assert.equal(card.props['data-side'], 'left')
+	const nodes = elementsOf(card)
+	const classes = nodes.map((node) => node.props?.className).filter(Boolean)
+	const byClass = (name) => nodes.find((node) => node.props?.className === name)
+	assert.deepEqual(
+		classes.filter((name) => ['gp-tip-message', 'gp-tip-stats', 'gp-tip-refs', 'gp-tip-footer'].includes(name)),
+		['gp-tip-message', 'gp-tip-stats', 'gp-tip-refs', 'gp-tip-footer'],
+	)
+	assert.equal(byClass('gp-tip-author-name').children[0], 'curleaf')
+	assert.ok(elementsOf(byClass('gp-tip-time')).some((node) => node.type === 'time'))
+	assert.equal(byClass('gp-tip-subject').children[0], commit.subject)
+	assert.equal(byClass('gp-tip-body').children[0], commit.body)
+	assert.equal(byClass('gp-tip-files').children[0], '2 个文件已更改')
+	assert.equal(byClass('gp-tip-add').children[0], '+55')
+	assert.equal(byClass('gp-tip-del').children[0], '-10')
+	const refNames = nodes.filter((node) => node.props?.className === 'gp-tip-ref-name').map((node) => node.children[0])
+	assert.deepEqual(refNames, ['master', 'origin/master'])
+	const refIcons = nodes.filter((node) => node.props?.className === 'gp-tip-ref head' || node.props?.className === 'gp-tip-ref remote')
+	assert.equal(refIcons.length, 2, 'every ref of the commit is named in the card, not collapsed')
+	assert.equal(byClass('gp-tip-hash').children[0], '1b45c32')
+	const copy = nodes.find((node) => node.type === 'button')
+	assert.equal(copy.props['aria-label'], '复制完整 hash')
+	copy.props.onClick()
+	await Promise.resolve()
+	await Promise.resolve()
+	assert.deepEqual(plain(copied), [commit.hash])
+	assert.equal(messages.zh['graph.tip.loading'], '正在读取改动统计…')
+	assert.equal(messages.en['graph.tip.loading'], 'Loading change stats…')
+
+	// English keeps singular agreement, and the card degrades cleanly through
+	// loading, failure and a commit that touches no files.
+	const en = (key) => messages.en[key] ?? key
+	const single = CommitTip({
+		t: en,
+		commit,
+		load: {
+			hash: commit.hash,
+			status: 'ready',
+			detail: { commit: { hash: commit.hash, files: [{ path: 'a.php', additions: 1, deletions: 0 }] } },
+		},
+		anchor: { left: 1000, right: 1280, top: 200, bottom: 236 },
+	})
+	assert.equal(elementsOf(single).find((node) => node.props?.className === 'gp-tip-files').children[0], '1 file changed')
+
+	const loadingCard = CommitTip({
+		t,
+		commit,
+		load: { hash: commit.hash, status: 'loading' },
+		anchor: { left: 1000, right: 1280, top: 200, bottom: 236 },
+	})
+	const loadingNodes = elementsOf(loadingCard)
+	assert.ok(loadingNodes.some((node) => node.props?.className === 'gp-tip-stats is-loading'))
+	assert.ok(loadingNodes.some((node) => node.props?.className === 'gp-spinner'))
+	assert.equal(
+		loadingNodes.find((node) => node.props?.className === 'gp-tip-stats is-loading').children[1].children[0],
+		'正在读取改动统计…',
+	)
+
+	const errorCard = CommitTip({
+		t,
+		commit,
+		load: { hash: commit.hash, status: 'error' },
+		anchor: { left: 1000, right: 1280, top: 200, bottom: 236 },
+	})
+	assert.equal(
+		elementsOf(errorCard).find((node) => node.props?.className === 'gp-tip-stats is-error').children[0],
+		'无法读取改动统计',
+	)
+
+	const emptyCard = CommitTip({
+		t,
+		commit,
+		load: { hash: commit.hash, status: 'ready', detail: { commit: { hash: commit.hash, files: [] } } },
+		anchor: { left: 1000, right: 1280, top: 200, bottom: 236 },
+	})
+	assert.equal(
+		elementsOf(emptyCard).find((node) => node.props?.className === 'gp-tip-stats is-empty').children[0],
+		'没有文件改动',
+	)
+})
+
+test('a failed copy resolves to its own visible state, never a false success', async () => {
+	const { plugin } = loadClient()
+	const { attemptCopy, messages } = plugin.__test
+	const commit = { hash: '1b45c32abcdef0123456789abcdef01234567' }
+	assert.equal(await attemptCopy(() => undefined, commit), 'copied')
+	assert.equal(await attemptCopy(() => Promise.resolve(), commit), 'copied')
+	assert.equal(await attemptCopy(() => Promise.reject(new Error('denied')), commit), 'failed')
+	assert.equal(await attemptCopy(() => { throw new Error('clipboard unavailable') }, commit), 'failed')
+	assert.equal(await attemptCopy(undefined, commit), 'failed')
+	assert.equal(messages.zh['graph.tip.copyFailed'], '复制失败')
+	assert.equal(messages.en['graph.tip.copyFailed'], 'Copy failed')
+})
+
+test('relative time labels follow the panel locale', () => {
+	const { plugin } = loadClient()
+	const { relativeTime, messages } = plugin.__test
+	const zh = (key) => messages.zh[key] ?? key
+	const en = (key) => messages.en[key] ?? key
+	const now = Date.now()
+	const secondsAgo = (seconds) => now / 1000 - seconds
+	assert.equal(relativeTime(secondsAgo(30), now, zh), '刚刚')
+	assert.equal(relativeTime(secondsAgo(60), now, en), '1 minute ago')
+	assert.equal(relativeTime(secondsAgo(120), now, zh), '2 分钟前')
+	assert.equal(relativeTime(secondsAgo(7200), now, en), '2 hours ago')
+	assert.equal(relativeTime(secondsAgo(3 * 86400), now, en), '3 days ago')
+	assert.equal(relativeTime(secondsAgo(5 * 86400), now, zh), '5 天前')
 })
 
 test('a graph page appends lazily and does not repeat commits a moved history returned again', () => {

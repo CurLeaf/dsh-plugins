@@ -999,6 +999,12 @@ export function commitFiles(numstat, nameStatus) {
 		index += 1
 		if (path !== '') statuses.set(path, { status: code[0] ?? 'M', from: undefined })
 	}
+	// A merge commit can leave `--name-status` empty while `--numstat` still
+	// reports its first-parent diff. Keep those paths, so the hover card and
+	// any commit-detail consumer do not mistake a merge for an empty change.
+	for (const [path] of counts) {
+		if (!statuses.has(path)) statuses.set(path, { status: 'M', from: undefined })
+	}
 
 	const rows = []
 	for (const [path, info] of statuses) {

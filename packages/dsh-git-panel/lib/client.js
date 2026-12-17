@@ -20,8 +20,10 @@
  * right Sidebar, which is this product's editor area.
  *
  * A commit graph row does the same thing as its "see what changed" action:
- * selecting it opens that commit's diff tab in the right Sidebar (expanding
- * the Sidebar when it is collapsed) while still loading the inline details.
+ * selecting it opens that commit's diff tab in the right Sidebar, expanding
+ * the Sidebar when it is collapsed. The graph keeps no inline detail panel;
+ * hovering a row previews the commit in a Claude-style card with its message,
+ * lazily read diff stat, all refs and a copyable short hash.
  */
 window.__ModuleLoader__.load({
 	id: '@qzsy/dsh-git-panel',
@@ -29,7 +31,7 @@ window.__ModuleLoader__.load({
 		const React = require('react')
 		const { createPortal } = require('react-dom')
 		const h = React.createElement
-		const { useCallback, useEffect, useMemo, useRef, useState } = React
+		const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
 		/** Plugin context, kept so the panel can reach the conversation input. */
 		let pluginCtx
@@ -85,6 +87,25 @@ window.__ModuleLoader__.load({
 		 * one page keeps loading without a fixed upper bound.
 		 */
 		const GRAPH_PAGE_SIZE = 60
+		/**
+		 * Hover card geometry and clocks, in CSS pixels and milliseconds.
+		 *
+		 * The card is wider than the 300–360px Git column on purpose, so the
+		 * commit message reads like the reference card; its placement clamps to
+		 * the window and the card is portalled, so it is never clipped by the
+		 * graph list. The show delay keeps the card from flashing while the
+		 * pointer crosses rows; the hide grace lets the pointer travel across
+		 * the gap into the card's copy button without closing it.
+		 */
+		const COMMIT_TIP_WIDTH = 420
+		const COMMIT_TIP_HEIGHT_ESTIMATE = 300
+		const COMMIT_TIP_MARGIN = 12
+		const COMMIT_TIP_GAP = 8
+		const COMMIT_TIP_SHOW_MS = 220
+		const COMMIT_TIP_HIDE_MS = 160
+		const COMMIT_TIP_COPY_MS = 1600
+		/** How many commit descriptions the hover card keeps for instant re-hover. */
+		const COMMIT_DETAIL_CACHE_LIMIT = 64
 		/** Default share of the panel height; a dragged height is stored as pixels. */
 		const DEFAULT_GRAPH_HEIGHT_RATIO = 0.37
 		const DEFAULT_GRAPH_HEIGHT = `clamp(140px, ${Math.round(DEFAULT_GRAPH_HEIGHT_RATIO * 100)}%, 900px)`
@@ -262,6 +283,7 @@ window.__ModuleLoader__.load({
 			'diff.title': '改动',
 			'diff.title.path': '{path} · 改动',
 			'diff.title.commit': '{hash} - {subject}',
+			'diff.commitLabel': '提交改动',
 			'diff.mode.staged': '已暂存',
 			'diff.mode.worktree': '未暂存',
 			'diff.mode.untracked': '新文件',
@@ -415,17 +437,28 @@ window.__ModuleLoader__.load({
 			'graph.end': '已显示全部 {count} 条提交',
 			'graph.loadFailed': '提交历史没有加载出来：{message}',
 			'graph.retry': '重试',
-			'graph.openDiff': '查看这次提交的改动',
-			'graph.copy': '复制 hash',
-			'graph.copied': '已复制',
-			'graph.checkout': '切换到这个分支',
 			'graph.tag': '标签',
 			'graph.remote': '远端',
-			'graph.files': '{count} 个文件',
-			'graph.detail': '提交说明',
-			'graph.author': '作者',
-			'graph.date': '时间',
-			'graph.hash': '提交',
+			'graph.copy': '复制完整 hash',
+			'graph.copied': '已复制',
+			'graph.noSubject': '（无提交说明）',
+			'graph.changedFile': '{count} 个文件已更改',
+			'graph.changedFiles': '{count} 个文件已更改',
+			'graph.tip.loading': '正在读取改动统计…',
+			'graph.tip.error': '无法读取改动统计',
+			'graph.tip.noFiles': '没有文件改动',
+			'graph.tip.copyFailed': '复制失败',
+			'time.justNow': '刚刚',
+			'time.minuteAgo': '{count} 分钟前',
+			'time.minutesAgo': '{count} 分钟前',
+			'time.hourAgo': '{count} 小时前',
+			'time.hoursAgo': '{count} 小时前',
+			'time.dayAgo': '{count} 天前',
+			'time.daysAgo': '{count} 天前',
+			'time.monthAgo': '{count} 个月前',
+			'time.monthsAgo': '{count} 个月前',
+			'time.yearAgo': '{count} 年前',
+			'time.yearsAgo': '{count} 年前',
 		}
 
 		const en = {
@@ -434,6 +467,7 @@ window.__ModuleLoader__.load({
 			'diff.title': 'Changes',
 			'diff.title.path': '{path} · changes',
 			'diff.title.commit': '{hash} - {subject}',
+			'diff.commitLabel': 'Commit changes',
 			'diff.mode.staged': 'staged',
 			'diff.mode.worktree': 'unstaged',
 			'diff.mode.untracked': 'new file',
@@ -587,17 +621,28 @@ window.__ModuleLoader__.load({
 			'graph.end': 'All {count} commits shown',
 			'graph.loadFailed': 'Could not read history: {message}',
 			'graph.retry': 'Retry',
-			'graph.openDiff': 'See what this commit changed',
-			'graph.copy': 'Copy hash',
-			'graph.copied': 'Copied',
-			'graph.checkout': 'Check out this branch',
 			'graph.tag': 'tag',
 			'graph.remote': 'remote',
-			'graph.files': '{count} files',
-			'graph.detail': 'Message',
-			'graph.author': 'Author',
-			'graph.date': 'Date',
-			'graph.hash': 'Commit',
+			'graph.copy': 'Copy full hash',
+			'graph.copied': 'Copied',
+			'graph.noSubject': '(no commit message)',
+			'graph.changedFile': '{count} file changed',
+			'graph.changedFiles': '{count} files changed',
+			'graph.tip.loading': 'Loading change stats…',
+			'graph.tip.error': 'Change stats unavailable',
+			'graph.tip.noFiles': 'No file changes',
+			'graph.tip.copyFailed': 'Copy failed',
+			'time.justNow': 'just now',
+			'time.minuteAgo': '{count} minute ago',
+			'time.minutesAgo': '{count} minutes ago',
+			'time.hourAgo': '{count} hour ago',
+			'time.hoursAgo': '{count} hours ago',
+			'time.dayAgo': '{count} day ago',
+			'time.daysAgo': '{count} days ago',
+			'time.monthAgo': '{count} month ago',
+			'time.monthsAgo': '{count} months ago',
+			'time.yearAgo': '{count} year ago',
+			'time.yearsAgo': '{count} years ago',
 		}
 
 		/* ------------------------------------------------------------------ */
@@ -615,6 +660,7 @@ window.__ModuleLoader__.load({
    --------------------------------------------------------------------------- */
 .gp-root{
   --gp-font:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif);
+  --gp-serif:var(--dsh-claude-font-serif,"Iowan Old Style","Palatino Linotype",Palatino,"Songti SC",Georgia,serif);
   --gp-mono:var(--ds-font-family-code,ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace);
 
   --gp-bg:var(--dsw-alias-bg-base,#151517);
@@ -643,29 +689,28 @@ window.__ModuleLoader__.load({
   --gp-scm-untracked:#73c991;
   --gp-scm-deleted:#c74e39;
   --gp-scm-conflict:#e4676b;
-  --gp-code-add:var(--dsw-alias-code-diff-added,rgba(48,209,88,.14));
-  --gp-code-del:var(--dsw-alias-code-diff-deleted,rgba(255,69,58,.15));
-  /* Layered like a VS Code diff editor: a faint line wash, a text run tint, and
-     a stronger token wash for the characters that actually changed. */
-  --gp-diff-add-line:color-mix(in srgb,var(--gp-green) 7%,transparent);
-  --gp-diff-add-text:color-mix(in srgb,var(--gp-green) 10%,transparent);
-  --gp-diff-add-word:color-mix(in srgb,var(--gp-green) 22%,transparent);
-  --gp-diff-del-line:color-mix(in srgb,var(--gp-red) 7%,transparent);
-  --gp-diff-del-text:color-mix(in srgb,var(--gp-red) 10%,transparent);
-  --gp-diff-del-word:color-mix(in srgb,var(--gp-red) 22%,transparent);
+  --gp-diff-add-ink:var(--dsw-alias-file-diff-added-marker,var(--gp-green));
+  --gp-diff-del-ink:var(--dsw-alias-file-diff-deleted-marker,var(--gp-red));
+  /* Claude's diff vocabulary: a quiet line wash with the colour concentrated
+     on the characters that actually moved, rather than a tinted code block. */
+  --gp-diff-add-line:color-mix(in srgb,var(--gp-diff-add-ink) 7%,transparent);
+  --gp-diff-add-word:color-mix(in srgb,var(--gp-diff-add-ink) 20%,transparent);
+  --gp-diff-del-line:color-mix(in srgb,var(--gp-diff-del-ink) 7%,transparent);
+  --gp-diff-del-word:color-mix(in srgb,var(--gp-diff-del-ink) 20%,transparent);
 
-  /* Syntax palette: VS Code Light+ values, swapped for Dark+ under the dark theme. */
-  --gp-tok-comment:#6a737d;
-  --gp-tok-string:#a31515;
-  --gp-tok-keyword:#0000b3;
-  --gp-tok-number:#098658;
-  --gp-tok-func:#795e26;
-  --gp-tok-type:#267f99;
-  --gp-tok-key:#0b5cad;
-  --gp-tok-tag:#800000;
-  --gp-tok-attr:#b45309;
-  --gp-tok-heading:#0b5cad;
-  --gp-tok-code:#0a7a4a;
+  /* The host's own code palette, so a diff reads like every other code block
+     on the page; the fallbacks are the host Shiki defaults. */
+  --gp-tok-comment:var(--shiki-token-comment,#868e96);
+  --gp-tok-string:var(--shiki-token-string,#2f9e44);
+  --gp-tok-keyword:var(--shiki-token-keyword,#d6336c);
+  --gp-tok-number:var(--shiki-token-constant,#1c7ed6);
+  --gp-tok-func:var(--shiki-token-function,#6741d9);
+  --gp-tok-type:var(--shiki-token-string-expression,#2b8a3e);
+  --gp-tok-key:var(--shiki-token-parameter,#e8590c);
+  --gp-tok-tag:var(--shiki-token-keyword,#d6336c);
+  --gp-tok-attr:var(--shiki-token-parameter,#e8590c);
+  --gp-tok-heading:var(--shiki-token-keyword,#d6336c);
+  --gp-tok-code:var(--shiki-token-string,#2f9e44);
 
   --gp-file-code:#a87c1f;
   --gp-file-data:#7a5cc4;
@@ -739,24 +784,22 @@ body[data-ds-dark-theme] .gp-root{
   --gp-ref-ink:#0d1319;
   --gp-ref-default-ink:#f5f5f7;
 
-  --gp-diff-add-line:color-mix(in srgb,var(--gp-green) 10%,transparent);
-  --gp-diff-add-text:color-mix(in srgb,var(--gp-green) 12%,transparent);
-  --gp-diff-add-word:color-mix(in srgb,var(--gp-green) 26%,transparent);
-  --gp-diff-del-line:color-mix(in srgb,var(--gp-red) 10%,transparent);
-  --gp-diff-del-text:color-mix(in srgb,var(--gp-red) 12%,transparent);
-  --gp-diff-del-word:color-mix(in srgb,var(--gp-red) 26%,transparent);
+  --gp-diff-add-line:color-mix(in srgb,var(--gp-diff-add-ink) 9%,transparent);
+  --gp-diff-add-word:color-mix(in srgb,var(--gp-diff-add-ink) 24%,transparent);
+  --gp-diff-del-line:color-mix(in srgb,var(--gp-diff-del-ink) 9%,transparent);
+  --gp-diff-del-word:color-mix(in srgb,var(--gp-diff-del-ink) 24%,transparent);
 
-  --gp-tok-comment:#6a9955;
-  --gp-tok-string:#ce9178;
-  --gp-tok-keyword:#569cd6;
-  --gp-tok-number:#b5cea8;
-  --gp-tok-func:#dcdcaa;
-  --gp-tok-type:#4ec9b0;
-  --gp-tok-key:#9cdcfe;
-  --gp-tok-tag:#569cd6;
-  --gp-tok-attr:#9cdcfe;
-  --gp-tok-heading:#569cd6;
-  --gp-tok-code:#ce9178;
+  --gp-tok-comment:var(--shiki-token-comment,#adb5bd);
+  --gp-tok-string:var(--shiki-token-string,#69db7c);
+  --gp-tok-keyword:var(--shiki-token-keyword,#faa2c1);
+  --gp-tok-number:var(--shiki-token-constant,#4dabf7);
+  --gp-tok-func:var(--shiki-token-function,#b197fc);
+  --gp-tok-type:var(--shiki-token-string-expression,#8ce99a);
+  --gp-tok-key:var(--shiki-token-parameter,#ffa94d);
+  --gp-tok-tag:var(--shiki-token-keyword,#faa2c1);
+  --gp-tok-attr:var(--shiki-token-parameter,#ffa94d);
+  --gp-tok-heading:var(--shiki-token-keyword,#faa2c1);
+  --gp-tok-code:var(--shiki-token-string,#69db7c);
 }
 body:not([data-ds-dark-theme]) .gp-root{
   --gp-scm-modified:#895503;
@@ -999,15 +1042,119 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-graph-meta > span:not(.gp-hash){flex:0 1 auto}
 .gp-graph-meta > span + span:before{content:"·";margin-right:5px;color:var(--gp-label-4);opacity:.7}
 .gp-graph-meta .gp-hash{font-family:var(--gp-mono);font-size:10.5px;color:var(--gp-label-3);letter-spacing:0}
-.gp-detail{margin:2px 4px 8px;padding:10px 12px;border-radius:6px;background:color-mix(in srgb,var(--gp-label) 4%,transparent);border:.5px solid var(--gp-hairline);animation:gp-fade .16s var(--gp-ease)}
-.gp-detail-body{white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:var(--gp-label-2);margin:6px 0 8px}
-.gp-kv{display:flex;gap:8px;font-size:11px;color:var(--gp-label-3);line-height:1.7}
-.gp-kv b{font-weight:600;color:var(--gp-label-2)}
-.gp-detail-actions{display:flex;gap:1px;margin:6px 0 0 -5px}
-.gp-detail-files{margin-top:8px;padding-top:8px;border-top:.5px solid var(--gp-hairline);display:flex;flex-direction:column;gap:1px;max-height:168px;overflow:auto}
-.gp-detail-file{display:flex;align-items:center;gap:7px;height:24px;padding:0 4px;border-radius:5px;font-size:11px;color:var(--gp-label-2)}
-.gp-detail-file:hover{background:var(--gp-hover)}
-.gp-detail-file .gp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* --- commit hover card ---------------------------------------------------- */
+/* The hover card keeps the reference card's pieces and order — byline, message,
+   diff stat, refs and short hash — and dresses them in the Claude surface
+   language: one quiet card, a serif headline, hairline dividers, the skin's
+   ink and motion tokens. It is portalled to <body> so the 300–360px Git column
+   never clips it; the fallback values keep it legible without the skin. */
+.gp-commit-tip{
+  --gp-tip-font:var(--dsw-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif);
+  --gp-tip-serif:var(--dsh-claude-font-serif,"Iowan Old Style","Palatino Linotype",Palatino,"Songti SC",Georgia,serif);
+  --gp-tip-mono:var(--dsh-claude-font-code,var(--ds-font-family-code,ui-monospace,"SF Mono",Menlo,monospace));
+  --gp-tip-card:var(--dsh-claude-card,var(--dsw-alias-bg-overlay,#ffffff));
+  --gp-tip-border:var(--dsw-alias-border-l1,#e9e9e9);
+  --gp-tip-ink:var(--dsw-alias-label-primary,#161616);
+  --gp-tip-ink-2:var(--dsw-alias-label-secondary,#70696b);
+  --gp-tip-ink-3:var(--dsw-alias-label-tertiary,#91888b);
+  --gp-tip-divider:var(--dsh-claude-divider,rgba(20,20,19,.05));
+  --gp-tip-hover:var(--dsh-claude-hover-bg,var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06)));
+  --gp-tip-add:var(--dsh-claude-tone-green,var(--dsw-alias-state-success-primary,#46784e));
+  --gp-tip-del:var(--dsh-claude-tone-red,var(--dsw-alias-state-error-primary,#af514d));
+  --gp-tip-accent:var(--dsw-alias-brand-primary,#d97757);
+  --gp-tip-link:var(--dsw-alias-link,#184f95);
+  --gp-tip-tag:var(--dsw-alias-state-warn-primary,#b26a00);
+  --gp-tip-focus:var(--dsw-focus-ring-color,rgba(20,20,19,.45));
+  --gp-tip-shadow:0 10px 32px rgba(20,20,19,.16),0 2px 8px rgba(20,20,19,.08);
+  position:fixed;
+  z-index:var(--dsh-claude-layer-tooltip,900);
+  box-sizing:border-box;
+  width:min(420px,calc(100vw - 24px));
+  max-height:min(520px,calc(100vh - 24px));
+  max-height:min(520px,calc(100dvh - 24px));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent;
+  border:1px solid var(--gp-tip-border);
+  border-radius:12px;
+  background:var(--gp-tip-card);
+  color:var(--gp-tip-ink);
+  box-shadow:var(--gp-tip-shadow);
+  font-family:var(--gp-tip-font);
+  font-size:12.5px;
+  line-height:1.5;
+  letter-spacing:0;
+  text-align:left;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  animation:gp-tip-in var(--dsh-claude-duration-surface,150ms) var(--dsh-claude-ease-settle,cubic-bezier(.22,1,.36,1)) both;
+}
+.gp-commit-tip[data-side="below"]{transform-origin:100% 0}
+.gp-commit-tip[data-side="above"]{transform-origin:100% 100%}
+.gp-commit-tip[data-side="left"]{transform-origin:100% 0}
+.gp-commit-tip[data-side="right"]{transform-origin:0 0}
+.gp-commit-tip:focus{outline:none}
+body[data-ds-dark-theme] .gp-commit-tip{
+  --gp-tip-card:var(--dsh-claude-card,var(--dsw-alias-bg-overlay,#232323));
+  --gp-tip-border:var(--dsw-alias-border-l1,rgba(255,255,255,.09));
+  --gp-tip-ink:var(--dsw-alias-label-primary,#fdfdfd);
+  --gp-tip-ink-2:var(--dsw-alias-label-secondary,#beb6b8);
+  --gp-tip-ink-3:var(--dsw-alias-label-tertiary,#9c9395);
+  --gp-tip-divider:var(--dsh-claude-divider,rgba(255,255,255,.06));
+  --gp-tip-hover:var(--dsh-claude-hover-bg,var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.08)));
+  --gp-tip-add:var(--dsh-claude-tone-green,var(--dsw-alias-state-success-primary,#6faf73));
+  --gp-tip-del:var(--dsh-claude-tone-red,var(--dsw-alias-state-error-primary,#d5746a));
+  --gp-tip-link:var(--dsw-alias-link,#8ab4f8);
+  --gp-tip-tag:var(--dsw-alias-state-warn-primary,#ffb340);
+  --gp-tip-focus:var(--dsw-focus-ring-color,rgba(250,249,245,.6));
+  --gp-tip-shadow:0 8px 28px rgba(0,0,0,.65),0 2px 8px rgba(0,0,0,.45);
+}
+.gp-tip-message{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 12px}
+.gp-tip-byline{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;min-width:0;font-size:11px;line-height:16px;color:var(--gp-tip-ink-3)}
+.gp-tip-author,.gp-tip-time{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.gp-tip-author{color:var(--gp-tip-ink);font-weight:500}
+.gp-tip-author svg,.gp-tip-time svg{flex:none;width:11px;height:11px;color:var(--gp-tip-ink-3);opacity:.9}
+.gp-tip-time{font-variant-numeric:tabular-nums}
+.gp-tip-subject{min-width:0;font-family:var(--gp-tip-serif);font-size:13px;font-weight:500;line-height:1.32;letter-spacing:-.005em;color:var(--gp-tip-ink);word-break:break-word;text-wrap:pretty}
+.gp-tip-body{max-height:150px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--gp-tip-font);font-size:12px;line-height:1.5;color:var(--gp-tip-ink-2)}
+.gp-tip-stats{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;padding:5px 12px;border-top:.5px solid var(--gp-tip-divider);font-size:11.5px;line-height:16px;color:var(--gp-tip-ink-2);font-variant-numeric:tabular-nums}
+.gp-tip-stats.is-loading{flex-wrap:nowrap;gap:7px;color:var(--gp-tip-ink-3)}
+.gp-tip-stats.is-loading .gp-spinner{width:10px;height:10px;border-width:1.25px}
+.gp-tip-stats.is-error,.gp-tip-stats.is-empty{color:var(--gp-tip-ink-3)}
+.gp-tip-add{color:var(--gp-tip-add);font-weight:500}
+.gp-tip-del{color:var(--gp-tip-del);font-weight:500}
+.gp-tip-refs{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 5px;padding:5px 12px;border-top:.5px solid var(--gp-tip-divider)}
+.gp-tip-ref{display:inline-flex;align-items:center;gap:3px;box-sizing:border-box;max-width:100%;min-height:20px;padding:2px 6px 2px 5px;border-radius:5px;background:color-mix(in srgb,var(--gp-tip-ink) 4%,transparent);color:var(--gp-tip-ink-2);font-size:11px;font-weight:500;line-height:14px;word-break:break-word;overflow-wrap:anywhere}
+.gp-tip-ref svg{flex:none;width:10px;height:10px;opacity:.85}
+.gp-tip-ref-name{min-width:0;overflow-wrap:anywhere}
+.gp-tip-ref.head{background:color-mix(in srgb,var(--gp-tip-accent) 10%,transparent);color:var(--gp-tip-accent)}
+.gp-tip-ref.remote{background:color-mix(in srgb,var(--gp-tip-link) 9%,transparent);color:var(--gp-tip-link)}
+.gp-tip-ref.tag{background:color-mix(in srgb,var(--gp-tip-tag) 11%,transparent);color:var(--gp-tip-tag)}
+.gp-tip-footer{padding:3px 6px;border-top:.5px solid var(--gp-tip-divider)}
+.gp-tip-copy{display:flex;align-items:center;box-sizing:border-box;width:100%;height:24px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--gp-tip-ink-3);font:inherit;font-size:11px;line-height:1;text-align:left;cursor:pointer;transition:background-color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease),color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease)}
+.gp-tip-copy:hover{background:var(--gp-tip-hover);color:var(--gp-tip-ink-2)}
+.gp-tip-copy:focus-visible{outline:none;box-shadow:0 0 0 2px var(--gp-tip-focus)}
+.gp-tip-copy svg{flex:none;width:11px;height:11px}
+.gp-tip-copy:hover .gp-tip-hash{color:var(--gp-tip-ink)}
+.gp-tip-hash{font-family:var(--gp-tip-mono);font-size:11px;color:var(--gp-tip-ink-2);letter-spacing:0}
+.gp-tip-copy.is-copied svg{color:var(--gp-tip-add)}
+.gp-tip-copy.is-failed svg{color:var(--gp-tip-del)}
+.gp-tip-copy-state{margin-left:auto;font-size:10.5px;color:var(--gp-tip-ink-3)}
+.gp-tip-copy-state.is-failed{color:var(--gp-tip-del)}
+.gp-commit-tip::-webkit-scrollbar,.gp-tip-body::-webkit-scrollbar{width:9px;height:9px}
+.gp-commit-tip::-webkit-scrollbar-thumb,.gp-tip-body::-webkit-scrollbar-thumb{background:var(--dsw-alias-scrollbar-bg-l2,#3b3b40);border:2px solid transparent;border-radius:999px;background-clip:content-box}
+@keyframes gp-tip-in{from{opacity:0;transform:scale(var(--dsh-claude-scale-surface,.98))}to{opacity:1;transform:none}}
+@media (max-width: 480px){
+  .gp-tip-message{padding:9px 10px}
+  .gp-tip-stats,.gp-tip-refs{padding:5px 10px}
+  .gp-tip-footer{padding:3px 4px}
+}
+@media (prefers-reduced-motion: reduce){
+  .gp-commit-tip{animation:none}
+}
+body[data-dsh-claude-motion="reduced"] .gp-commit-tip{animation:none}
 
 /* The lazy-load foot: one quiet row at the end of the graph. It names the
    page still coming, or offers the click when a short pane never scrolls. */
@@ -1076,64 +1223,69 @@ body[data-ds-dark-theme] .gp-confirm{box-shadow:0 24px 64px rgba(0,0,0,.5),0 4px
 body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-motion="reduced"] .gp-confirm{animation:none}
 
 /* --- diff page ------------------------------------------------------------ */
-/* A unified diff laid out like the VS Code diff editor: dual line-number
-   gutters, a sign column, a tinted text run per changed line, word-level
-   washes for the characters that moved, and sticky per-file headers. */
-.gp-diff{display:flex;flex-direction:column;height:100%;min-height:0;font-size:11.5px;background:transparent}
-.gp-diff-head{display:flex;align-items:center;gap:7px;padding:0 12px;height:40px;flex:none;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-surface) 55%,transparent)}
-.gp-diff-head .gp-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--gp-mono);font-size:11.5px;color:var(--gp-label)}
-.gp-diff-head .gp-path.commit{font-family:var(--gp-font);font-weight:560;letter-spacing:-.01em}
-.gp-diff-head .gp-ftype{flex:none}
-.gp-diffstat{flex:none;display:inline-flex;gap:1.5px;height:7px;width:52px;border-radius:3px;overflow:hidden}
-.gp-diffstat i{flex:1;background:var(--gp-label-4);opacity:.28}
-.gp-diffstat i.add{background:var(--gp-green);opacity:.9}
-.gp-diffstat i.del{background:var(--gp-red);opacity:.9}
-.gp-diff-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;font-family:var(--gp-mono);font-size:11.5px;line-height:19px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
+/* A diff page in the Claude editorial language: warm, quiet surfaces, a serif
+   commit title, soft file cards, and code that still reads like a diff editor:
+   dual line-number gutters, a sign column, and word-level washes. */
+.gp-diff{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px;background:transparent}
+.gp-diff-head{display:flex;align-items:center;gap:8px;padding:0 16px;height:44px;flex:none;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-surface) 42%,transparent)}
+.gp-diff-head .gp-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--gp-mono);font-size:11.5px;color:var(--gp-label-2)}
+.gp-diff-head .gp-path.commit{font-family:var(--gp-font);font-size:13px;font-weight:500;letter-spacing:-.01em;color:var(--gp-label)}
+.gp-diff-head .gp-ftype{flex:none;color:var(--gp-label-3)}
+.gp-diff-head .gp-btn{width:26px;height:26px;border-radius:8px}
+.gp-diffstat{flex:none;display:inline-flex;gap:1.5px;height:6px;width:48px;border-radius:999px;overflow:hidden}
+.gp-diffstat i{flex:1;background:var(--gp-label-4);opacity:.24}
+.gp-diffstat i.add{background:var(--gp-diff-add-ink);opacity:.9}
+.gp-diffstat i.del{background:var(--gp-diff-del-ink);opacity:.9}
+.gp-diff-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:18px 18px 30px;font-family:var(--gp-mono);font-size:11.5px;line-height:20px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
 .gp-diff-body ::-webkit-scrollbar{width:9px;height:9px}
 
 /* One file inside a multi-file patch (commit / every-change preview). */
-.gp-file{display:block;min-width:100%}
-.gp-file-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 7px;background:color-mix(in srgb,var(--gp-surface-2) 92%,transparent);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);border-bottom:.5px solid var(--gp-hairline);cursor:pointer;user-select:none;transition:background .12s var(--gp-ease)}
+.gp-file{display:flex;flex-direction:column;min-width:0;margin:0 0 14px;border:.5px solid var(--gp-hairline);border-radius:var(--gp-radius-l);background:color-mix(in srgb,var(--gp-surface) 58%,transparent);overflow:visible;animation:gp-fade .18s var(--gp-ease)}
+.gp-file:last-child{margin-bottom:0}
+.gp-file-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 11px;border-bottom:.5px solid var(--gp-hairline);border-radius:calc(var(--gp-radius-l) - 1px) calc(var(--gp-radius-l) - 1px) 0 0;background:color-mix(in srgb,var(--gp-surface-2) 94%,transparent);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);cursor:pointer;user-select:none;transition:background .12s var(--gp-ease)}
+.gp-file-head[aria-expanded="false"]{border-bottom:0;border-radius:calc(var(--gp-radius-l) - 1px)}
 .gp-file-head:hover{background:var(--gp-surface-3)}
 .gp-file-head:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-file-head .gp-ftype{flex:none;opacity:.85}
 .gp-file-head .gp-chevron{color:var(--gp-label-4);transition:transform .15s var(--gp-ease)}
 .gp-file-head .gp-chevron.open{transform:rotate(90deg)}
-.gp-file-path{flex:0 1 auto;min-width:0;display:flex;align-items:baseline;font-size:11px;line-height:1;white-space:nowrap}
-.gp-file-dir{color:var(--gp-label-4);overflow:hidden;text-overflow:ellipsis}
-.gp-file-name{color:var(--gp-label-2);overflow:hidden;text-overflow:ellipsis}
-.gp-file-old{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gp-label-4);font-size:10.5px}
-.gp-file-tag{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 4px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.02em;line-height:1}
-.gp-file-tag.M{color:var(--gp-orange);background:color-mix(in srgb,var(--gp-orange) 14%,transparent)}
-.gp-file-tag.A{color:var(--gp-green);background:color-mix(in srgb,var(--gp-green) 14%,transparent)}
-.gp-file-tag.D{color:var(--gp-red);background:color-mix(in srgb,var(--gp-red) 14%,transparent)}
-.gp-file-tag.R{color:var(--gp-blue);background:color-mix(in srgb,var(--gp-blue) 16%,transparent)}
-.gp-file-stats{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;padding-left:8px;font-size:10.5px;font-variant-numeric:tabular-nums}
-.gp-file-note{padding:10px 14px 14px}
+.gp-file-path{flex:0 1 auto;min-width:0;display:flex;align-items:baseline;font-size:12px;line-height:1;white-space:nowrap}
+.gp-file-dir{color:var(--gp-label-3);overflow:hidden;text-overflow:ellipsis}
+.gp-file-name{color:var(--gp-label);font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.gp-file-old{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gp-label-3);font-size:10.5px}
+.gp-file-tag{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:17px;padding:0 5px;border-radius:5px;font-size:9.5px;font-weight:600;letter-spacing:.02em;line-height:1}
+.gp-file-tag.M{color:var(--gp-orange);background:color-mix(in srgb,var(--gp-orange) 12%,transparent)}
+.gp-file-tag.A{color:var(--gp-diff-add-ink);background:color-mix(in srgb,var(--gp-diff-add-ink) 12%,transparent)}
+.gp-file-tag.D{color:var(--gp-diff-del-ink);background:color-mix(in srgb,var(--gp-diff-del-ink) 12%,transparent)}
+.gp-file-tag.R{color:var(--gp-blue);background:color-mix(in srgb,var(--gp-blue) 14%,transparent)}
+.gp-file-stats{margin-left:auto;flex:none;display:flex;align-items:center;gap:7px;padding-left:8px;font-size:11px;font-variant-numeric:tabular-nums}
+.gp-file-stats .gp-add{color:var(--gp-diff-add-ink)}
+.gp-file-stats .gp-del{color:var(--gp-diff-del-ink)}
+.gp-file-body{overflow-x:auto;overflow-y:hidden;border-radius:0 0 calc(var(--gp-radius-l) - 1px) calc(var(--gp-radius-l) - 1px);background:color-mix(in srgb,var(--gp-bg) 16%,transparent)}
+.gp-file-note{padding:14px 16px 16px}
 
-/* Hunk rails: the range plus the function context git put after the second @@. */
-.gp-hunk{display:flex;align-items:center;gap:6px;min-height:22px;padding:2px 10px 2px 8px;background:color-mix(in srgb,var(--gp-blue) 6%,var(--gp-surface-2));border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);color:var(--gp-label-3);font-size:10.5px;white-space:nowrap;overflow:hidden;box-shadow:inset 2px 0 0 color-mix(in srgb,var(--gp-blue) 40%,transparent)}
-.gp-hunk-mark{flex:none;color:color-mix(in srgb,var(--gp-blue) 72%,var(--gp-label-3));font-weight:600;letter-spacing:-.02em}
+/* Hunk rails: a quiet neutral band carrying the range and git's function context. */
+.gp-hunk{position:sticky;left:0;display:flex;align-items:center;gap:7px;box-sizing:border-box;min-height:28px;width:100%;min-width:0;padding:4px 14px;border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,var(--gp-bg));color:var(--gp-label-3);font-size:10.5px;line-height:16px;white-space:nowrap;overflow:hidden}
+.gp-file-body > .gp-hunk:first-child{border-top:0}
+.gp-hunk-mark{flex:none;color:var(--gp-label-4);font-weight:500;letter-spacing:-.02em}
 .gp-hunk-range{flex:none;color:var(--gp-label-3);font-variant-numeric:tabular-nums}
-.gp-hunk-section{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--gp-label-4);font-style:italic;padding-left:2px}
+.gp-hunk-section{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--gp-label-3);padding-left:2px}
 .gp-hunk-section:empty{display:none}
 
 /* One line: old number · new number · sign · code. */
 .gp-diff-line{display:flex;box-sizing:border-box;width:max-content;min-width:100%;white-space:pre;position:relative}
-.gp-diff-line .gp-ln{flex:none;width:34px;padding-right:7px;text-align:right;color:var(--gp-label-4);user-select:none;font-variant-numeric:tabular-nums;font-size:10.5px;opacity:.72}
-.gp-diff-line .gp-sign{flex:none;width:14px;text-align:center;color:var(--gp-label-4);user-select:none;font-weight:600}
-.gp-diff-line .gp-code{flex:1;padding-right:16px;white-space:pre;min-height:19px}
+.gp-diff-line .gp-ln{flex:none;width:32px;padding-right:8px;text-align:right;color:var(--gp-label-4);user-select:none;font-variant-numeric:tabular-nums;font-size:10.5px;opacity:.8}
+.gp-diff-line .gp-sign{flex:none;width:16px;text-align:center;color:var(--gp-label-4);user-select:none;font-weight:500}
+.gp-diff-line .gp-code{flex:1;padding-right:18px;white-space:pre;min-height:20px;line-height:20px}
 .gp-diff-line .gp-code-text{white-space:pre}
-.gp-diff-line.add{background:var(--gp-diff-add-line)}
-.gp-diff-line.add .gp-ln{color:color-mix(in srgb,var(--gp-green) 34%,var(--gp-label-4));opacity:.85}
-.gp-diff-line.add .gp-sign{color:var(--gp-green)}
-.gp-diff-line.add .gp-code-text{background:var(--gp-diff-add-text);border-radius:2px}
-.gp-diff-line.del{background:var(--gp-diff-del-line)}
-.gp-diff-line.del .gp-ln{color:color-mix(in srgb,var(--gp-red) 34%,var(--gp-label-4));opacity:.85}
-.gp-diff-line.del .gp-sign{color:var(--gp-red)}
-.gp-diff-line.del .gp-code-text{background:var(--gp-diff-del-text);border-radius:2px}
-.gp-diff-line.add .gp-word{background:var(--gp-diff-add-word);border-radius:2px}
-.gp-diff-line.del .gp-word{background:var(--gp-diff-del-word);border-radius:2px}
+.gp-diff-line.add{background:var(--gp-diff-add-line);box-shadow:inset 2px 0 0 color-mix(in srgb,var(--gp-diff-add-ink) 58%,transparent)}
+.gp-diff-line.add .gp-ln{color:color-mix(in srgb,var(--gp-diff-add-ink) 40%,var(--gp-label-3));opacity:1}
+.gp-diff-line.add .gp-sign{color:var(--gp-diff-add-ink)}
+.gp-diff-line.del{background:var(--gp-diff-del-line);box-shadow:inset 2px 0 0 color-mix(in srgb,var(--gp-diff-del-ink) 58%,transparent)}
+.gp-diff-line.del .gp-ln{color:color-mix(in srgb,var(--gp-diff-del-ink) 40%,var(--gp-label-3));opacity:1}
+.gp-diff-line.del .gp-sign{color:var(--gp-diff-del-ink)}
+.gp-diff-line.add .gp-word{background:var(--gp-diff-add-word);border-radius:3px}
+.gp-diff-line.del .gp-word{background:var(--gp-diff-del-word);border-radius:3px}
 
 /* Syntax colours; a missing token class falls through to the line colour. */
 .gp-tok-comment{color:var(--gp-tok-comment);font-style:italic}
@@ -1148,28 +1300,35 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-tok-heading{color:var(--gp-tok-heading);font-weight:600}
 .gp-tok-code{color:var(--gp-tok-code)}
 
-/* A commit's message, shown above its patch. */
-.gp-commit{display:flex;flex-direction:column;gap:4px;padding:12px 12px 10px;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,transparent)}
-.gp-commit-subject{font-family:var(--gp-font);font-size:12.5px;font-weight:600;letter-spacing:-.01em;line-height:1.45;word-break:break-word}
-.gp-commit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-family:var(--gp-font);font-size:10.5px;color:var(--gp-label-4)}
-.gp-commit-meta > span + span:before{content:"·";margin-right:5px;color:var(--gp-label-4)}
-.gp-commit-hash{font-family:var(--gp-mono);font-size:10px;color:var(--gp-label-3);background:var(--gp-hover);border-radius:4px;padding:0 5px;line-height:16px}
-.gp-commit-body{margin-top:2px;max-height:132px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--gp-font);font-size:11px;line-height:1.6;color:var(--gp-label-2)}
+/* A commit's message: a serif article above its patch rather than a dense row. */
+.gp-commit{display:flex;flex-direction:column;gap:9px;margin:0 0 18px;padding:20px 20px 18px;border:.5px solid var(--gp-hairline);border-radius:var(--gp-radius-l);background:color-mix(in srgb,var(--gp-surface) 66%,transparent);animation:gp-fade .18s var(--gp-ease)}
+.gp-commit-subject{font-family:var(--gp-serif);font-size:21px;font-weight:500;letter-spacing:-.015em;line-height:1.35;word-break:break-word;color:var(--gp-label);text-wrap:pretty}
+.gp-commit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-family:var(--gp-font);font-size:11.5px;line-height:1.5;color:var(--gp-label-3)}
+.gp-commit-meta > span + span:before{content:"·";margin-right:6px;color:var(--gp-label-4)}
+.gp-commit-hash{font-family:var(--gp-mono);font-size:10.5px;color:var(--gp-accent);background:var(--gp-accent-soft);border-radius:999px;padding:1px 8px;line-height:18px}
+.gp-commit-author{color:var(--gp-label-2)}
+.gp-commit-body{margin-top:1px;padding-top:12px;border-top:.5px solid var(--gp-hairline);max-height:168px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--gp-font);font-size:12.5px;line-height:1.7;color:var(--gp-label-2)}
 
 /* First paint: a few skeleton rows instead of a jump-cut. */
-.gp-skeleton{padding:8px 0}
-.gp-skeleton i{display:block;height:10px;margin:6px 12px;border-radius:3px;background:var(--gp-hover);animation:gp-pulse 1.2s ease-in-out infinite}
+.gp-skeleton{padding:4px 0}
+.gp-skeleton i{display:block;height:11px;margin:7px 2px;border-radius:4px;background:var(--gp-hover);animation:gp-pulse 1.2s ease-in-out infinite}
 @keyframes gp-pulse{0%,100%{opacity:.45}50%{opacity:.9}}
 
 /* The side pane runs narrow: drop the secondary chips before the path is
    squeezed to an ellipsis, and keep the counts that carry real information. */
+@container (max-width: 380px){
+  .gp-diff-head{padding:0 12px}
+  .gp-diff-body{padding:14px 12px 24px}
+  .gp-commit{padding:16px 15px 14px}
+  .gp-commit-subject{font-size:18px}
+}
 @container (max-width: 360px){
   .gp-diff-head .gp-tag-files{display:none}
   .gp-diffstat{display:none}
 }
 
 /* --- misc ----------------------------------------------------------------- */
-.gp-tag{display:inline-flex;align-items:center;height:17px;padding:0 6px;border-radius:999px;background:var(--gp-hover);color:var(--gp-label-3);font-size:9.5px;font-weight:600}
+.gp-tag{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,transparent);color:var(--gp-label-3);font-size:10px;font-weight:500;letter-spacing:.01em}
 .gp-spinner{display:inline-block;width:11px;height:11px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gp-spin .7s linear infinite}
 @keyframes gp-spin{to{transform:rotate(360deg)}}
 @keyframes gp-pop{from{opacity:0;transform:scale(.97) translateY(-3px)}to{opacity:1;transform:none}}
@@ -1384,13 +1543,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 .gp-panel .gp-ref svg{
   opacity:.8;
 }
-.gp-panel .gp-detail{
-  margin:2px 0 8px;
-  padding:10px 12px;
-  border-radius:8px;
-  background:color-mix(in srgb,var(--gp-label) 3%,transparent);
-}
-
 /* Menus and confirmation share the host's quiet overlay surface. */
 .gp-panel .gp-menu{
   border:.5px solid var(--gp-hairline);
@@ -1592,34 +1744,182 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			return { kind: 'discardOne', path: String(entry?.path ?? ''), group, newFile, request }
 		}
 
-		/** A short, human relative time for a unix-seconds or ISO timestamp. */
-		function relativeTime(value, now = Date.now()) {
-			let ms
-			if (typeof value === 'number') ms = value > 1e12 ? value : value * 1000
-			else ms = Date.parse(String(value))
-			if (!Number.isFinite(ms)) return ''
-			const seconds = Math.max(0, Math.round((now - ms) / 1000))
-			if (seconds < 60) return '刚刚'
-			const minutes = Math.round(seconds / 60)
-			if (minutes < 60) return `${minutes} 分钟前`
-			const hours = Math.round(minutes / 60)
-			if (hours < 24) return `${hours} 小时前`
-			const days = Math.round(hours / 24)
-			if (days < 30) return `${days} 天前`
-			const months = Math.round(days / 30)
-			if (months < 12) return `${months} 个月前`
-			return `${Math.round(months / 12)} 年前`
+		/** Milliseconds for a unix-seconds, unix-milliseconds or ISO timestamp. */
+		function timestampMs(value) {
+			if (typeof value === 'number') return value > 1e12 ? value : value * 1000
+			return Date.parse(String(value))
 		}
 
-		/** Absolute local time for a timestamp, for the commit detail. */
-		function absoluteTime(value) {
-			const ms = typeof value === 'number' ? (value > 1e12 ? value : value * 1000) : Date.parse(String(value))
-			if (!Number.isFinite(ms)) return String(value ?? '')
-			try {
-				return new Date(ms).toLocaleString()
-			} catch {
-				return String(value ?? '')
+		/**
+		 * A short, human relative time for a unix-seconds or ISO timestamp.
+		 * The third argument is the panel's translator; without one the original
+		 * Chinese strings still answer, so the helper stays usable on its own.
+		 */
+		function relativeTime(value, now = Date.now(), t = undefined) {
+			const ms = timestampMs(value)
+			if (!Number.isFinite(ms)) return ''
+			const seconds = Math.max(0, Math.round((now - ms) / 1000))
+			const say = (key, count, fallback) => (typeof t === 'function' ? fill(t(key), { count }) : fallback)
+			if (seconds < 60) return say('time.justNow', 0, '刚刚')
+			const minutes = Math.max(1, Math.round(seconds / 60))
+			if (minutes < 60) {
+				return say(minutes === 1 ? 'time.minuteAgo' : 'time.minutesAgo', minutes, `${minutes} 分钟前`)
 			}
+			const hours = Math.max(1, Math.round(minutes / 60))
+			if (hours < 24) {
+				return say(hours === 1 ? 'time.hourAgo' : 'time.hoursAgo', hours, `${hours} 小时前`)
+			}
+			const days = Math.max(1, Math.round(hours / 24))
+			if (days < 30) {
+				return say(days === 1 ? 'time.dayAgo' : 'time.daysAgo', days, `${days} 天前`)
+			}
+			const months = Math.max(1, Math.round(days / 30))
+			if (months < 12) {
+				return say(months === 1 ? 'time.monthAgo' : 'time.monthsAgo', months, `${months} 个月前`)
+			}
+			const years = Math.max(1, Math.round(months / 12))
+			return say(years === 1 ? 'time.yearAgo' : 'time.yearsAgo', years, `${years} 年前`)
+		}
+
+		/** Absolute local time for a commit: the long date and minute, no seconds. */
+		function absoluteTime(value) {
+			const ms = timestampMs(value)
+			if (!Number.isFinite(ms)) return String(value ?? '')
+			const date = new Date(ms)
+			try {
+				return date.toLocaleString(undefined, {
+					year: 'numeric',
+					month: 'long',
+					day: 'numeric',
+					hour: 'numeric',
+					minute: '2-digit',
+				})
+			} catch {
+				return date.toLocaleString()
+			}
+		}
+
+		/** Machine-readable ISO value for a commit's `<time>` element. */
+		function isoTime(value) {
+			const ms = timestampMs(value)
+			if (!Number.isFinite(ms)) return undefined
+			try {
+				return new Date(ms).toISOString()
+			} catch {
+				return undefined
+			}
+		}
+
+		/** Collapse one commit's file rows into the three figures the hover card shows. */
+		function commitStats(files) {
+			const list = Array.isArray(files) ? files : []
+			let additions = 0
+			let deletions = 0
+			for (const file of list) {
+				const add = Number(file?.additions)
+				const del = Number(file?.deletions)
+				if (Number.isFinite(add)) additions += add
+				if (Number.isFinite(del)) deletions += del
+			}
+			return { files: list.length, additions, deletions }
+		}
+
+		/**
+		 * Resolve one copy attempt to the state the hover card shows: any rejection
+		 * (an insecure page, a denied clipboard) becomes `failed` rather than
+		 * pretending the full hash was copied.
+		 */
+		function attemptCopy(onCopy, commit) {
+			if (typeof onCopy !== 'function') return Promise.resolve('failed')
+			return Promise.resolve()
+				.then(() => onCopy(commit))
+				.then(
+					() => 'copied',
+					() => 'failed',
+				)
+		}
+
+		/**
+		 * Whether keyboard focus is holding a hover card open: on its row or inside
+		 * the card. A mouse click focuses the copy button without `:focus-visible`,
+		 * so that case still closes when the pointer leaves.
+		 */
+		function focusHoldsTip(row) {
+			if (typeof document === 'undefined') return false
+			const active = document.activeElement
+			if (active === null || active === undefined) return false
+			const inCard = typeof active.closest === 'function' && active.closest('.gp-commit-tip') !== null
+			if (!inCard && active !== row) return false
+			try {
+				return typeof active.matches === 'function' && active.matches(':focus-visible')
+			} catch {
+				return false
+			}
+		}
+
+		/** Browser viewport; the fallback keeps the pure placement helper deterministic. */
+		function viewportSize() {
+			const width = typeof window === 'undefined' ? 1280 : Number(window.innerWidth) || 1280
+			const height = typeof window === 'undefined' ? 800 : Number(window.innerHeight) || 800
+			return { width, height }
+		}
+
+		/**
+		 * Place the hover card beside one graph row.
+		 *
+		 * The card opens on the roomy side of the row first — left toward the
+		 * editor for the end-side panel, then right — with its top on the row's
+		 * top. A window too narrow for that falls back to below / above, using the
+		 * measured card height to pick the roomier side; the result always clamps
+		 * inside the window margin, so a long message still lands on-screen.
+		 */
+		function commitTipPosition(anchor, size, viewport) {
+			const margin = COMMIT_TIP_MARGIN
+			const gap = COMMIT_TIP_GAP
+			const viewportWidth = Math.max(Number(viewport?.width) || 0, 1)
+			const viewportHeight = Math.max(Number(viewport?.height) || 0, 1)
+			const anchorLeft = Number.isFinite(anchor?.left) ? anchor.left : 0
+			const anchorRight = Number.isFinite(anchor?.right) ? anchor.right : anchorLeft
+			const anchorTop = Number.isFinite(anchor?.top) ? anchor.top : 0
+			const anchorBottom = Number.isFinite(anchor?.bottom) ? anchor.bottom : anchorTop
+			const width = Math.max(
+				1,
+				Math.min(Number(size?.width) > 0 ? Number(size.width) : COMMIT_TIP_WIDTH, viewportWidth - margin * 2),
+			)
+			const height = Math.max(1, Number(size?.height) > 0 ? Number(size.height) : COMMIT_TIP_HEIGHT_ESTIMATE)
+			/*
+			 * The full-width card opens beside the row first, toward the editor and
+			 * away from the end-side Git panel, so it does not cover the neighbouring
+			 * commits. Only a window too narrow for that falls back to below / above
+			 * the row, with its right edge still riding the row's right edge.
+			 */
+			const leftRoom = anchorLeft - gap - margin
+			const rightRoom = viewportWidth - margin - anchorRight - gap
+			const belowTop = anchorBottom + gap
+			const aboveBottom = anchorTop - gap
+			const belowRoom = viewportHeight - margin - belowTop
+			const aboveRoom = aboveBottom - margin
+			let side
+			if (width <= leftRoom) side = 'left'
+			else if (width <= rightRoom) side = 'right'
+			else if (height <= belowRoom) side = 'below'
+			else if (height <= aboveRoom) side = 'above'
+			else side = belowRoom >= aboveRoom ? 'below' : 'above'
+			let left
+			let top
+			if (side === 'left') {
+				left = anchorLeft - gap - width
+				top = anchorTop
+			} else if (side === 'right') {
+				left = anchorRight + gap
+				top = anchorTop
+			} else {
+				left = anchorRight - width
+				top = side === 'below' ? belowTop : aboveBottom - height
+			}
+			left = Math.max(margin, Math.min(left, viewportWidth - margin - width))
+			top = Math.max(margin, Math.min(top, viewportHeight - margin - height))
+			return { left: Math.round(left), top: Math.round(top), side }
 		}
 
 		/**
@@ -2623,6 +2923,21 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				h('path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }),
 			)
 		const CheckIcon = () => lucide(16, h('path', { d: 'M20 6 9 17l-5-5' }))
+		/** The author mark of a commit: Lucide's round user, as the reference card uses. */
+		const UserIcon = (props) =>
+			lucide(
+				props?.size ?? 12,
+				h('path', { d: 'M18 20a6 6 0 0 0-12 0' }),
+				h('circle', { cx: 12, cy: 10, r: 4 }),
+				h('circle', { cx: 12, cy: 12, r: 10 }),
+			)
+		/** The commit clock, beside its relative and absolute time. */
+		const ClockIcon = (props) =>
+			lucide(
+				props?.size ?? 12,
+				h('circle', { cx: 12, cy: 12, r: 10 }),
+				h('path', { d: 'M12 6v6l4 2' }),
+			)
 		/** A ringed check: the clean work tree state, not a transient toast. */
 		const SuccessIcon = () => lucide(28, h('circle', { cx: 12, cy: 12, r: 10 }), h('path', { d: 'm9 12 2 2 4-4' }))
 		const ImageIcon = () =>
@@ -3627,56 +3942,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			)
 		}
 
-		/* ------------------------------------------------------------------ */
-		/* Commit detail                                                       */
-		/* ------------------------------------------------------------------ */
-
-		/** The panel under a graph row: full message, author, date and files. */
-		function CommitDetail({ t, detail, loading, onOpenDiff, onCopy, onCheckout, copied }) {
-			if (loading === true && detail === undefined) return h('div', { className: 'gp-detail gp-note' }, t('graph.loading'))
-			const commit = detail?.commit
-			if (commit === undefined) return null
-			const files = Array.isArray(commit.files) ? commit.files : []
-			return h(
-				'div',
-				{ className: 'gp-detail' },
-				h('div', { className: 'gp-kv' }, h('b', null, t('graph.author')), h('span', null, `${commit.author} <${commit.email}>`)),
-				h('div', { className: 'gp-kv' }, h('b', null, t('graph.date')), h('span', null, absoluteTime(commit.at))),
-				h('div', { className: 'gp-kv' }, h('b', null, t('graph.hash')), h('span', { className: 'gp-hash' }, commit.short)),
-				commit.body === '' ? null : h('div', { className: 'gp-detail-body' }, commit.body),
-				h(
-					'div',
-					{ className: 'gp-detail-actions' },
-					h(IconButton, { label: t('graph.openDiff'), onClick: () => onOpenDiff(commit) }, h(DiffIcon, null)),
-					h(IconButton, { label: copied === true ? t('graph.copied') : t('graph.copy'), onClick: () => onCopy(commit) }, h(CopyIcon, null)),
-					onCheckout === undefined
-						? null
-						: h(IconButton, { label: t('graph.checkout'), onClick: () => onCheckout() }, h(BranchIcon, { size: 12 })),
-				),
-				files.length === 0
-					? null
-					: h(
-							'div',
-							{ className: 'gp-detail-files' },
-							files.map((file) =>
-								h(
-									'div',
-									{
-										className: 'gp-detail-file',
-										key: file.path,
-										title: file.path,
-									},
-									h(FileTypeIcon, { path: file.path }),
-									h(ChangeBadge, { entry: { letter: file.status ?? 'M' }, t }),
-									h('span', { className: 'gp-name' }, file.path),
-									h('span', { className: 'gp-add' }, `+${file.additions}`),
-									h('span', { className: 'gp-del' }, `-${file.deletions}`),
-								),
-							),
-						),
-			)
-		}
-
 		/**
 		 * The foot of the commit graph: the lazy-load seam.
 		 *
@@ -3939,25 +4204,445 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		}
 
 		/** The refs of one commit, as the small badges the graph shows. */
-		function Refs({ refs, upstream, all, t }) {
+		function Refs({ refs, upstream, all }) {
 			const badges = graphBadges(refs, { upstream, all })
 			if (badges.length === 0) return null
 			return badges.map((badge) => {
 				const Icon = REF_ICONS[badge.kind] ?? BranchIcon
 				const names = badge.names
-				const title = (badge.kind === 'tag' ? names.map((name) => `${t('graph.tag')}: ${name}`) : names).join('\n')
 				return h(
 					'span',
 					{
 						key: badge.named ? `${badge.kind}:${names[0]}` : `group:${badge.kind}`,
 						className: `gp-ref ${badge.kind}${badge.named ? '' : ' compact'}`,
-						title,
 					},
 					badge.named ? null : names.length > 1 ? h('span', { className: 'gp-ref-count' }, String(names.length)) : null,
 					h(Icon, { size: 11 }),
 					badge.named ? h('span', { className: 'gp-ref-name' }, names[0]) : null,
 				)
 			})
+		}
+
+		/**
+		 * The commit hover card.
+		 *
+		 * Keeps the reference card's pieces in the same order — author and time,
+		 * subject and body, diff stat, refs, short hash — and lets the Claude
+		 * surface tokens do the painting. The card is portalled by the panel so
+		 * it can be wider than the 300–360px Git column without being clipped; this
+		 * component only owns its own measured placement, type and copy feedback.
+		 * @param {object} props - `t`, the row `commit`, the checkout `upstream`,
+		 *   its `load` state, the row `anchor` rect, `onCopy`, `copyRef`, and the
+		 *   pointer and focus handlers that keep it open.
+		 * @returns {object} the hover card.
+		 */
+		function CommitTip({
+			t,
+			commit,
+			upstream,
+			load,
+			anchor,
+			onCopy,
+			copyRef,
+			onPointerEnter,
+			onPointerLeave,
+			onFocus,
+			onBlur,
+		}) {
+			const [position, setPosition] = useState(() =>
+				commitTipPosition(
+					anchor,
+					{ width: COMMIT_TIP_WIDTH, height: COMMIT_TIP_HEIGHT_ESTIMATE },
+					viewportSize(),
+				),
+			)
+			const [copyState, setCopyState] = useState('idle')
+			const cardRef = useRef(null)
+			const copyTimerRef = useRef(undefined)
+
+			// The estimate gets the card into the right half of the window before
+			// paint; this read of the real card settles the final side and offset.
+			useLayoutEffect(() => {
+				const element = cardRef.current
+				if (element === null) return
+				const bounds = element.getBoundingClientRect?.()
+				if (bounds === undefined || bounds.width === 0 || bounds.height === 0) return
+				const next = commitTipPosition(anchor, { width: bounds.width, height: bounds.height }, viewportSize())
+				setPosition((current) =>
+					current.left === next.left && current.top === next.top && current.side === next.side ? current : next,
+				)
+			}, [anchor, commit.hash, load, copyState])
+
+			useEffect(
+				() => () => {
+					if (copyTimerRef.current !== undefined) clearTimeout(copyTimerRef.current)
+				},
+				[],
+			)
+
+			const currentLoad = load?.hash === commit.hash ? load : undefined
+			const full =
+				currentLoad?.status === 'ready' && currentLoad.detail?.commit?.hash === commit.hash
+					? currentLoad.detail.commit
+					: undefined
+			const loading = currentLoad === undefined || currentLoad.status === 'loading'
+			const failed = currentLoad?.status === 'error'
+			const files = full !== undefined && Array.isArray(full.files) ? full.files : undefined
+			const stats = files === undefined ? undefined : commitStats(files)
+			const refs = graphRefs(commit.refs, { upstream, all: true })
+			const author = typeof commit.author === 'string' && commit.author.trim() !== '' ? commit.author : '—'
+			const subject = typeof commit.subject === 'string' && commit.subject.trim() !== '' ? commit.subject : t('graph.noSubject')
+			const body = typeof commit.body === 'string' ? commit.body.trim() : ''
+			const short = typeof commit.short === 'string' && commit.short !== '' ? commit.short : String(commit.hash ?? '').slice(0, 7)
+			const copied = copyState === 'copied'
+			const label = copied ? t('graph.copied') : t('graph.copy')
+
+			const copy = () => {
+				attemptCopy(onCopy, commit).then((result) => {
+					if (result === 'copied') {
+						setCopyState('copied')
+						if (copyTimerRef.current !== undefined) clearTimeout(copyTimerRef.current)
+						copyTimerRef.current = setTimeout(() => {
+							copyTimerRef.current = undefined
+							setCopyState('idle')
+						}, COMMIT_TIP_COPY_MS)
+						return
+					}
+					if (copyTimerRef.current !== undefined) clearTimeout(copyTimerRef.current)
+					copyTimerRef.current = undefined
+					setCopyState('failed')
+				})
+			}
+
+			let statsRow = null
+			if (loading) {
+				statsRow = h(
+					'div',
+					{ className: 'gp-tip-stats is-loading', role: 'status' },
+					h('span', { className: 'gp-spinner', 'aria-hidden': 'true' }),
+					h('span', null, t('graph.tip.loading')),
+				)
+			} else if (failed) {
+				statsRow = h('div', { className: 'gp-tip-stats is-error' }, t('graph.tip.error'))
+			} else if (stats !== undefined && stats.files > 0) {
+				statsRow = h(
+					'div',
+					{ className: 'gp-tip-stats' },
+					h(
+						'span',
+						{ className: 'gp-tip-files' },
+						fill(t(stats.files === 1 ? 'graph.changedFile' : 'graph.changedFiles'), { count: stats.files }),
+					),
+					stats.additions > 0 ? h('span', { className: 'gp-tip-add' }, `+${stats.additions}`) : null,
+					stats.deletions > 0 ? h('span', { className: 'gp-tip-del' }, `-${stats.deletions}`) : null,
+				)
+			} else if (stats !== undefined) {
+				statsRow = h('div', { className: 'gp-tip-stats is-empty' }, t('graph.tip.noFiles'))
+			}
+
+			return h(
+				'div',
+				{
+					ref: cardRef,
+					className: 'gp-commit-tip',
+					role: 'dialog',
+					'aria-label': subject,
+					tabIndex: -1,
+					'data-side': position.side,
+					style: { left: `${position.left}px`, top: `${position.top}px` },
+					onPointerEnter,
+					onPointerLeave,
+					onFocus,
+					onBlur,
+				},
+				h(
+					'div',
+					{ className: 'gp-tip-message' },
+					h(
+						'div',
+						{ className: 'gp-tip-byline' },
+						h(
+							'span',
+							{ className: 'gp-tip-author' },
+							h(UserIcon, { size: 12 }),
+							h('span', { className: 'gp-tip-author-name' }, author),
+						),
+						h(
+							'time',
+							{ className: 'gp-tip-time', dateTime: isoTime(commit.at) },
+							h(ClockIcon, { size: 12 }),
+							h('span', null, relativeTime(commit.at, Date.now(), t)),
+							h('span', { className: 'gp-tip-date' }, `(${absoluteTime(commit.at)})`),
+						),
+					),
+					h('div', { className: 'gp-tip-subject' }, subject),
+					body === '' ? null : h('div', { className: 'gp-tip-body' }, body),
+				),
+				statsRow,
+				refs.length === 0
+					? null
+					: h(
+							'div',
+							{ className: 'gp-tip-refs' },
+							refs.map((ref) => {
+								const Icon = REF_ICONS[ref.kind] ?? BranchIcon
+								return h(
+									'span',
+									{ key: `${ref.kind}:${ref.name}`, className: `gp-tip-ref ${ref.kind}` },
+									h(Icon, { size: 11 }),
+									h('span', { className: 'gp-tip-ref-name' }, ref.name),
+								)
+							}),
+						),
+				h(
+					'div',
+					{ className: 'gp-tip-footer' },
+					h(
+						'button',
+						{
+							type: 'button',
+							className: `gp-tip-copy${copyState === 'copied' ? ' is-copied' : copyState === 'failed' ? ' is-failed' : ''}`,
+							title: label,
+							'aria-label': label,
+							onClick: copy,
+							ref: copyRef,
+						},
+						copied ? h(CheckIcon, null) : h(CopyIcon, null),
+						h('span', { className: 'gp-tip-hash' }, short),
+						copied
+							? h('span', { className: 'gp-tip-copy-state', role: 'status' }, t('graph.copied'))
+							: copyState === 'failed'
+								? h('span', { className: 'gp-tip-copy-state is-failed', role: 'status' }, t('graph.tip.copyFailed'))
+								: null,
+					),
+				),
+			)
+		}
+
+		/**
+		 * A per-checkout cache of `commitDetail` answers.
+		 *
+		 * Hovering a row warms the description once and selecting the same commit
+		 * from the diff tab reuses it. The key includes the checkout so two
+		 * worktrees never trade answers, and the cache is bounded so a long-lived
+		 * panel does not collect every commit ever hovered.
+		 * @param {string|undefined} cwd - repository checkout.
+		 * @returns {{cached: Function, load: Function}} sync cache lookup and loader.
+		 */
+		function useCommitDetails(cwd) {
+			const cacheRef = useRef(new Map())
+			const pendingRef = useRef(new Map())
+			const cached = useCallback(
+				(hash) => cacheRef.current.get(`${cwd ?? ''}\0${hash}`)?.value,
+				[cwd],
+			)
+			const load = useCallback(
+				(hash) => {
+					const key = `${cwd ?? ''}\0${hash}`
+					const hit = cacheRef.current.get(key)
+					if (hit !== undefined) return Promise.resolve(hit.value)
+					const pending = pendingRef.current.get(key)
+					if (pending !== undefined) return pending
+					const request = Promise.resolve()
+						.then(() => call('commitDetail', { cwd, hash }))
+						.then((answer) => {
+							if (answer?.commit !== undefined) {
+								cacheRef.current.set(key, { value: answer })
+								while (cacheRef.current.size > COMMIT_DETAIL_CACHE_LIMIT) {
+									cacheRef.current.delete(cacheRef.current.keys().next().value)
+								}
+							}
+							return answer
+						})
+						.finally(() => {
+							if (pendingRef.current.get(key) === request) pendingRef.current.delete(key)
+						})
+					pendingRef.current.set(key, request)
+					return request
+				},
+				[cwd],
+			)
+			return useMemo(() => ({ cached, load }), [cached, load])
+		}
+
+		/**
+		 * Hover-card state for the graph rows: one show timer, one leave grace and
+		 * one detail state at a time. It opens from pointer hover or keyboard focus;
+		 * the grace lets the pointer cross into the card, and visible focus on the
+		 * row or inside the card keeps the non-modal dialog open. Escape, a resize,
+		 * a graph-list scroll or a checkout change closes it.
+		 * @param {{cached: Function, load: Function}} commitDetails - detail cache.
+		 * @returns {object} card state and the row/card event handlers.
+		 */
+		function useCommitTip(commitDetails) {
+			const [tip, setTip] = useState(undefined)
+			const [tipLoad, setTipLoad] = useState(undefined)
+			const showTimerRef = useRef(undefined)
+			const hideTimerRef = useRef(undefined)
+			const showHashRef = useRef(undefined)
+			const pointerInCardRef = useRef(false)
+			const tokenRef = useRef(0)
+			/** The open card, readable synchronously by the leave handler and timers. */
+			const tipRef = useRef(undefined)
+			tipRef.current = tip
+
+			const clearShow = useCallback(() => {
+				if (showTimerRef.current !== undefined) {
+					clearTimeout(showTimerRef.current)
+					showTimerRef.current = undefined
+				}
+				showHashRef.current = undefined
+			}, [])
+			const clearHide = useCallback(() => {
+				if (hideTimerRef.current !== undefined) {
+					clearTimeout(hideTimerRef.current)
+					hideTimerRef.current = undefined
+				}
+			}, [])
+			const close = useCallback(() => {
+				clearShow()
+				clearHide()
+				pointerInCardRef.current = false
+				tokenRef.current += 1
+				tipRef.current = undefined
+				setTip(undefined)
+				setTipLoad(undefined)
+			}, [clearShow, clearHide])
+			const scheduleHide = useCallback(() => {
+				clearHide()
+				const expected = tipRef.current
+				hideTimerRef.current = setTimeout(() => {
+					hideTimerRef.current = undefined
+					if (tipRef.current === undefined || tipRef.current !== expected) return
+					if (pointerInCardRef.current || focusHoldsTip(tipRef.current.row)) return
+					pointerInCardRef.current = false
+					setTip(undefined)
+					setTipLoad(undefined)
+				}, COMMIT_TIP_HIDE_MS)
+			}, [clearHide])
+			const scheduleShow = useCallback(
+				(commit, element) => {
+					if (commit?.hash === undefined || element === null || element === undefined) return
+					clearShow()
+					if (tipRef.current?.commit?.hash === commit.hash) {
+						clearHide()
+						return
+					}
+					const token = ++tokenRef.current
+					showHashRef.current = commit.hash
+					showTimerRef.current = setTimeout(() => {
+						showTimerRef.current = undefined
+						showHashRef.current = undefined
+						if (tokenRef.current !== token) return
+						if (element.isConnected === false) return
+						const bounds = element.getBoundingClientRect?.()
+						if (bounds === undefined || (bounds.width === 0 && bounds.height === 0)) return
+						const cached = commitDetails.cached(commit.hash)
+						pointerInCardRef.current = false
+						setTipLoad(
+							cached !== undefined
+								? { hash: commit.hash, status: 'ready', detail: cached }
+								: { hash: commit.hash, status: 'loading' },
+						)
+						setTip({
+							commit,
+							anchor: { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom },
+							row: element,
+						})
+					}, COMMIT_TIP_SHOW_MS)
+				},
+				[clearHide, clearShow, commitDetails],
+			)
+			const leaveRow = useCallback(
+				(hash) => {
+					if (showHashRef.current === hash) clearShow()
+					if (tipRef.current?.commit?.hash === hash) scheduleHide()
+				},
+				[clearShow, scheduleHide],
+			)
+			const focusTip = useCallback(() => {
+				clearShow()
+				clearHide()
+			}, [clearShow, clearHide])
+			const enterTip = useCallback(() => {
+				pointerInCardRef.current = true
+				clearShow()
+				clearHide()
+			}, [clearShow, clearHide])
+			const leaveTip = useCallback(() => {
+				pointerInCardRef.current = false
+				scheduleHide()
+			}, [scheduleHide])
+
+			useEffect(() => {
+				if (tip === undefined) return undefined
+				const onKeyDown = (event) => {
+					if (event.key !== 'Escape') return
+					event.preventDefault()
+					event.stopPropagation()
+					close()
+				}
+				const onResize = () => {
+					close()
+				}
+				window.addEventListener('keydown', onKeyDown)
+				window.addEventListener('resize', onResize)
+				return () => {
+					window.removeEventListener('keydown', onKeyDown)
+					window.removeEventListener('resize', onResize)
+				}
+			}, [tip, close])
+
+			useEffect(
+				() => {
+					if (tip === undefined) return undefined
+					const hash = tip.commit.hash
+					const cached = commitDetails.cached(hash)
+					if (cached !== undefined) {
+						setTipLoad({ hash, status: 'ready', detail: cached })
+						return undefined
+					}
+					let live = true
+					setTipLoad({ hash, status: 'loading' })
+					commitDetails.load(hash).then(
+						(answer) => {
+							if (!live) return
+							if (answer?.commit?.hash === hash) setTipLoad({ hash, status: 'ready', detail: answer })
+							else setTipLoad({ hash, status: 'error' })
+						},
+						() => {
+							if (live) setTipLoad({ hash, status: 'error' })
+						},
+					)
+					return () => {
+						live = false
+					}
+				},
+				[tip, commitDetails],
+			)
+
+			useEffect(
+				() => () => {
+					clearShow()
+					clearHide()
+					pointerInCardRef.current = false
+					tokenRef.current += 1
+				},
+				[clearShow, clearHide],
+			)
+
+			return {
+				tip,
+				tipLoad,
+				showTip: scheduleShow,
+				leaveRow,
+				stayTip: enterTip,
+				leaveTip,
+				focusTip,
+				blurTip: scheduleHide,
+				dismissTip: close,
+				resetTip: close,
+			}
 		}
 
 		/* ------------------------------------------------------------------ */
@@ -4439,9 +5124,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				window.addEventListener('pointercancel', up)
 			}, [])
 			const [selected, setSelected] = useState(undefined)
-			const [detail, setDetail] = useState(undefined)
-			const [detailLoading, setDetailLoading] = useState(false)
-			const [copied, setCopied] = useState(false)
 
 			const status = useRoute(cwd, 'status', {}, { enabled: true, poll: POLL_MS, version: statusVersion })
 			const rawStatusValue = status.value
@@ -4499,9 +5181,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				setNotice(undefined)
 				setConfirming(undefined)
 				setSelected(undefined)
-				setDetail(undefined)
-				setDetailLoading(false)
-				setCopied(false)
 			}, [cwd])
 
 			// No repository here (or no Session directory yet) but the plugin's own
@@ -4548,13 +5227,27 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				version: graphVersion,
 			})
 			const graphRows = useMemo(() => layoutGraph(Array.isArray(graph.value?.commits) ? graph.value.commits : []), [graph.value])
+			/**
+			 * Hover preview state lives beside the feed it explains; a new page of
+			 * history or another checkout invalidates any card pointing at the old
+			 * row positions.
+			 */
+			const commitDetails = useCommitDetails(cwd)
+			const { tip, tipLoad, showTip, leaveRow, stayTip, leaveTip, focusTip, blurTip, dismissTip, resetTip } =
+				useCommitTip(commitDetails)
+			/** The copy control inside the card; Tab from a focused row lands here. */
+			const tipCopyRef = useRef(null)
+			useEffect(() => {
+				resetTip()
+			}, [cwd, expanded.graph, graph.value, resetTip])
 			/** Start the next page as soon as the list is within a screen of its end. */
 			const onGraphScroll = useCallback(
 				(event) => {
+					resetTip()
 					const element = event.currentTarget
 					if (element.scrollHeight - element.scrollTop - element.clientHeight <= 180) graph.loadMore()
 				},
-				[graph.loadMore],
+				[graph.loadMore, resetTip],
 			)
 
 			/**
@@ -4829,33 +5522,24 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				return attachPanelRuntime(sessionId, panelId, runtimeRef)
 			}, [sessionId, panelId])
 
-			/** Select one commit and read its description. */
+			/** Select one commit and open its changes in the right Sidebar. */
 			const selectCommit = useCallback(
 				(commit) => {
-					if (selected === commit.hash) {
-						setSelected(undefined)
-						setDetail(undefined)
-						return
-					}
+					dismissTip()
 					setSelected(commit.hash)
-					setDetail(undefined)
-					setDetailLoading(true)
-					// Selecting a commit is also the request to see its changes:
-					// the right Sidebar expands and shows the commit's diff tab.
 					openCommitDiff(commit)
-					const requestCwd = cwd
-					call('commitDetail', { cwd: cwd, hash: commit.hash })
-						.then((next) => {
-							if (cwdRef.current === requestCwd) setDetail(next)
-						})
-						.catch((failure) => {
-							if (cwdRef.current === requestCwd) setError(failure)
-						})
-						.finally(() => {
-							if (cwdRef.current === requestCwd) setDetailLoading(false)
-						})
 				},
-				[cwd, openCommitDiff, selected],
+				[dismissTip, openCommitDiff],
+			)
+
+			/** Copy the full hash behind the hover card's short form. */
+			const copyCommitHash = useCallback(
+				(commit) => {
+					const write = navigator.clipboard?.writeText
+					if (typeof write !== 'function') return Promise.reject(new Error(t('menu.failed.copy')))
+					return Promise.resolve(write.call(navigator.clipboard, commit.hash))
+				},
+				[t],
 			)
 
 			const onCommit = useCallback(
@@ -5185,63 +5869,78 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 												{ className: 'gp-graph' },
 												graphRows.rows.map((row) =>
 													h(
-														React.Fragment,
-														{ key: row.commit.hash },
+														'div',
+														{
+															key: row.commit.hash,
+															className: `gp-graph-row${selected === row.commit.hash ? ' selected' : ''}`,
+															onClick: () => selectCommit(row.commit),
+															onFocus: (event) => showTip(row.commit, event.currentTarget),
+															onBlur: (event) => {
+																const next = event.relatedTarget
+																if (
+																	next !== null
+																	&& next !== undefined
+																	&& typeof next.closest === 'function'
+																	&& next.closest('.gp-commit-tip') !== null
+																) {
+																	return
+																}
+																leaveRow(row.commit.hash)
+															},
+															onPointerEnter: (event) => {
+																if (event.pointerType !== 'touch') showTip(row.commit, event.currentTarget)
+															},
+															onPointerLeave: (event) => {
+																if (event.pointerType !== 'touch') leaveRow(row.commit.hash)
+															},
+															onPointerCancel: () => leaveRow(row.commit.hash),
+															onContextMenu: () => dismissTip(),
+															role: 'button',
+															tabIndex: 0,
+															onKeyDown: (event) => {
+																let focusVisible = false
+																try {
+																	focusVisible = event.currentTarget.matches(':focus-visible')
+																} catch {}
+																if (
+																	event.key === 'Tab'
+																	&& event.shiftKey !== true
+																	&& focusVisible
+																	&& tip?.commit.hash === row.commit.hash
+																) {
+																	const copy = tipCopyRef.current
+																	const card = copy?.closest?.('.gp-commit-tip') ?? copy
+																	if (card !== null && card !== undefined && typeof card.focus === 'function') {
+																		event.preventDefault()
+																		card.focus()
+																		return
+																	}
+																}
+																if (event.key === 'Enter') selectCommit(row.commit)
+															},
+														},
+														h(GraphCanvas, { row, laneCount: graphRows.laneCount }),
 														h(
 															'div',
-															{
-																className: `gp-graph-row${selected === row.commit.hash ? ' selected' : ''}`,
-																onClick: () => selectCommit(row.commit),
-																role: 'button',
-																tabIndex: 0,
-																onKeyDown: (event) => (event.key === 'Enter' ? selectCommit(row.commit) : undefined),
-															},
-															h(GraphCanvas, { row, laneCount: graphRows.laneCount }),
+															{ className: 'gp-graph-main' },
 															h(
 																'div',
-																{ className: 'gp-graph-main' },
-																h(
-																	'div',
-																	{ className: 'gp-graph-subject' },
-																	// Subject first, ref badges after: the subject
-																	// keeps one fixed indent on every row instead
-																	// of being pushed right by its labels.
-																	h('span', { className: 'gp-subject-text', title: row.commit.subject }, row.commit.subject === '' ? '(无提交说明)' : row.commit.subject),
-																	h(Refs, { refs: row.commit.refs, upstream: graph.value?.upstream, all: graphAll, t }),
-																),
-																h(
-																	'div',
-																	{ className: 'gp-graph-meta' },
-																	h('span', { className: 'gp-hash' }, row.commit.short),
-																	h('span', null, row.commit.author),
-																	h('span', null, relativeTime(row.commit.at)),
-																),
+																{ className: 'gp-graph-subject' },
+																// Subject first, ref badges after: the subject
+																// keeps one fixed indent on every row instead
+																// of being pushed right by its labels.
+																h('span', { className: 'gp-subject-text' }, row.commit.subject === '' ? t('graph.noSubject') : row.commit.subject),
+																h(Refs, { refs: row.commit.refs, upstream: graph.value?.upstream, all: graphAll }),
+															),
+															h(
+																'div',
+																{ className: 'gp-graph-meta' },
+																h('span', { className: 'gp-hash' }, row.commit.short),
+																h('span', null, row.commit.author),
+																h('span', null, relativeTime(row.commit.at, Date.now(), t)),
 															),
 														),
-														selected === row.commit.hash
-															? h(CommitDetail, {
-																	t,
-																	detail,
-																	loading: detailLoading,
-																	copied,
-																	onOpenDiff: openCommitDiff,
-																	onCopy: (commit) => {
-																		try {
-																			navigator.clipboard?.writeText?.(commit.hash)
-																		} catch {}
-																		setCopied(true)
-																		setTimeout(() => setCopied(false), 1600)
-																	},
-																	onCheckout:
-																		row.commit.refs.some((ref) => ref.kind === 'branch' || ref.kind === 'head')
-																		? () => {
-																				const ref = row.commit.refs.find((entry) => entry.kind === 'branch')
-																				if (ref !== undefined) checkoutBranch(ref.name)
-																			}
-																		: undefined,
-																})
-															: null,
-														),
+													),
 												),
 												h(GraphFooter, {
 													t,
@@ -5286,6 +5985,25 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 								})
 							},
 						}),
+				tip === undefined
+					? null
+					: createPortal(
+							h(CommitTip, {
+								key: tip.commit.hash,
+								t,
+								commit: tip.commit,
+								upstream: graph.value?.upstream,
+								load: tipLoad,
+								anchor: tip.anchor,
+								onCopy: copyCommitHash,
+								copyRef: tipCopyRef,
+								onPointerEnter: stayTip,
+								onPointerLeave: leaveTip,
+								onFocus: focusTip,
+								onBlur: blurTip,
+							}),
+							document.body,
+						),
 			)
 		}
 
@@ -5885,8 +6603,8 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 					'div',
 					{ className: 'gp-commit-meta' },
 					h('span', { className: 'gp-commit-hash', title: commit.hash }, short),
-					commit.author === '' ? null : h('span', null, commit.author),
-					date === '' ? null : h('span', null, date),
+					commit.author === '' ? null : h('span', { className: 'gp-commit-author' }, commit.author),
+					date === '' ? null : h('span', { className: 'gp-commit-date' }, date),
 				),
 				commit.body === '' ? null : h('div', { className: 'gp-commit-body' }, commit.body),
 			)
@@ -5923,7 +6641,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			const sessionId = props.sessionId
 			const tabInfo = props.useTabInfo()
 			const params = tabInfo?.tab?.navigation?.params
-			const paramSubject = typeof params?.subject === 'string' ? params.subject.trim() : ''
 			const revision = tabInfo?.tab?.navigation?.revision ?? 0
 			const tabActions = tabInfo?.tab?.actions
 			const sessionCwd = useSessionCwd(props.useProjection, props.useSessions, sessionId)
@@ -6011,30 +6728,27 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			}
 
 			const commit = model.commit
-			const subject = commit !== null && commit.subject !== '' ? commit.subject : ''
-			const commitSubject = paramSubject !== '' ? paramSubject : subject
+			const isCommit = request.hash !== undefined
 			const title =
 				typeof request.path === 'string' && request.path !== ''
 					? request.path
-					: commitSubject !== ''
-						? commitSubject
+					: isCommit
+						? t('diff.commitLabel')
 						: request.all === true
 							? t('diff.all')
-							: request.hash !== undefined
-								? fill(t('diff.commit'), { hash: request.hash.slice(0, 7) })
-								: t('diff.title')
+							: t('diff.title')
 			const showFileHeaders = model.groups.length > 1 || typeof request.path !== 'string'
 			const hasRows = model.parsed.rows.length > 0
 
 			return h(
 				'div',
-				{ className: 'gp-root gp-diff' },
+				{ className: `gp-root gp-diff${isCommit ? ' gp-diff-commit' : ''}` },
 				h(
 					'div',
 					{ className: 'gp-diff-head' },
 					typeof request.path === 'string' ? h(FileTypeIcon, { path: request.path }) : h(DiffIcon, null),
 					h('span', { className: `gp-path${typeof request.path === 'string' ? '' : ' commit'}`, title }, title),
-					mode === undefined ? null : h('span', { className: 'gp-tag' }, mode),
+					mode === undefined || isCommit ? null : h('span', { className: 'gp-tag' }, mode),
 					model.groups.length > 1 ? h('span', { className: 'gp-tag gp-tag-files' }, fill(t('diff.files'), { count: model.groups.length })) : null,
 					h(DiffOverview, { additions: model.parsed.additions, deletions: model.parsed.deletions }),
 					model.parsed.additions > 0 ? h('span', { className: 'gp-add' }, `+${model.parsed.additions}`) : null,
@@ -6061,13 +6775,17 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 											: null,
 										expanded === false
 											? null
-											: group.file.binary
-												? h('div', { className: 'gp-note gp-file-note' }, t('diff.binary'))
-												: group.rows.map((row, rowIndex) =>
-														row.kind === 'hunk'
-															? h(HunkRow, { key: rowIndex, row })
-															: h(DiffRowView, { key: rowIndex, row }),
-													),
+											: h(
+													'div',
+													{ className: 'gp-file-body' },
+													group.file.binary
+														? h('div', { className: 'gp-note gp-file-note' }, t('diff.binary'))
+														: group.rows.map((row, rowIndex) =>
+																row.kind === 'hunk'
+																	? h(HunkRow, { key: rowIndex, row })
+																	: h(DiffRowView, { key: rowIndex, row }),
+															),
+												),
 									)
 								}),
 					model.parsed.truncated === true
@@ -6711,6 +7429,10 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				graphRefs,
 				graphBadges,
 				GraphFooter,
+				CommitTip,
+				commitStats,
+				attemptCopy,
+				commitTipPosition,
 				mergeGraphPage,
 				Refs,
 				groupEdges,
@@ -6722,6 +7444,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				tokenizeLine,
 				diffStatBlocks,
 				relativeTime,
+				absoluteTime,
 				splitPath,
 				fileAddress,
 				GitPanelAside,
