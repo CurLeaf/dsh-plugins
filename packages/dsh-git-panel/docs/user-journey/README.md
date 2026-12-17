@@ -5,6 +5,8 @@
 > 视觉资产：7 张生图（Magpie / `qzsy/gemini-nano-banana-3-c`）+ 6 个界面状态设计稿（嵌在 deck 里，HTML/CSS 矢量排版）+ 1 份 13 页可打印 deck  
 > 阅读顺序：本文件 → `slides/user-journey.html`（或 `slides/user-journey.pdf`）
 
+> **2026-12-17 更新**：产品选择改为“点选 worktree 行即绑定会话并进入”（方式 1），不再保留“仅切换面板视图 / 回到会话横幅”的只读分离。本文档中关于只读查看、横幅与“回到会话”的交互描述是早期方案；`workingDirectory` 投影、Host 校验与按 cwd 隔离状态的部分仍然适用。当前行为以包根目录的 `README.md` 为准。
+
 ## 0. 一页结论
 
 用户并不需要一块“同时显示所有 worktree 改动”的巨型面板。他们需要三件确定的事：
@@ -214,7 +216,7 @@ fatal: 'feat/search' is already used by worktree at '.../dsh-7a3e'
 **后续（P2）**
 
 - 面板内创建 / 删除 / prune worktree：需要重新校验登记、拒绝强删、设计确认流程；如果接 DSH 的 worktree 服务，要走它的会话记录、路径池和归档清理，而不是平行造一套。
-- ~~“让会话进入此 worktree”显式动作~~ → 0.3.8 已实现：横幅上的「让会话进入」和选择器行内的进入图标都会单独确认，Host `bindWorktree` 调用 `workingDirectory.set` 并把目录写进 Session 日志；它仍不和“切换面板视图”混在一起，也不自动搬 Session。
+- ~~“让会话进入此 worktree”显式动作~~ → 已改为“方式 1”：点选工作树行并确认后，Host `bindWorktree` 调用 `workingDirectory.set` 并把目录写进 Session 日志；不再保留只读查看与“回到会话”横幅。会话自己通过原生 worktree 工具创建/进入 worktree 时仍会自动切换并由面板跟随。
 - 多 worktree 改动聚合视图；stash 视图（仓库共享）。
 
 ## 7. 推进顺序

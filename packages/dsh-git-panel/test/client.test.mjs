@@ -116,6 +116,8 @@ function loadClient(options = {}) {
 	const effects = []
 	/** Menu contributions the plugin registers with the shared context menu. */
 	const menus = []
+	/** Portals the dialog opens into the document body. */
+	const portals = []
 	let plugin
 	const window = {
 		__ModuleLoader__: {
@@ -123,6 +125,14 @@ function loadClient(options = {}) {
 				assert.equal(entry.id, MANIFEST.name, 'the client module id must equal the package name')
 				plugin = entry.factory((name) => {
 					if (name === 'react') return stubReact()
+					if (name === 'react-dom') {
+						return {
+							createPortal: (node, container) => {
+								portals.push({ node, container })
+								return node
+							},
+						}
+					}
 					throw new Error(`unexpected require: ${name}`)
 				})
 			},
@@ -144,6 +154,7 @@ function loadClient(options = {}) {
 		document: {
 			baseURI: 'http://127.0.0.1:8710/',
 			visibilityState: 'visible',
+			body: { nodeType: 1 },
 			querySelector: () => null,
 			createElement: () => ({ dataset: {}, textContent: '', remove: () => {} }),
 			head: { appendChild: () => {} },
@@ -218,7 +229,7 @@ function loadClient(options = {}) {
 		},
 	}
 	plugin.apply(ctx)
-	return { plugin, registered, effects, menus, sections, utilities, storage, sidebarCalls, face, ctx }
+	return { plugin, registered, effects, menus, sections, utilities, storage, sidebarCalls, portals, face, ctx }
 }
 
 test('the client half injects the services it uses', () => {
@@ -1174,7 +1185,7 @@ test('worktree helpers label rows and route occupied branches to their checkout'
 	})
 })
 
-test('the worktree bar shows a session chip and a return banner only while viewing another worktree', () => {
+test('the worktree bar shows the Session checkout and no separate return banner', () => {
 	const { plugin } = loadClient()
 	const { WorktreeBar } = plugin.__test
 	const t = (key) => key
@@ -1184,71 +1195,30 @@ test('the worktree bar shows a session chip and a return banner only while viewi
 			{ path: '/repo', name: 'repo', branch: 'main', current: true, primary: true, exists: true },
 			{ path: '/repo/wt', name: 'wt', branch: 'feat/search', current: false, primary: false, exists: true },
 		],
-		sessionRoot: '/repo',
 		viewRoot: '/repo',
 		viewLabel: 'main',
 		viewDir: 'repo',
 		loading: false,
 		busy: false,
-		sessionLabel: 'main',
 		onSelect: () => {},
 		onRefresh: () => {},
-		onReturn: () => {},
-		onBind: () => {},
 	}
 
-	const current = WorktreeBar({ ...props, viewingOther: false })
+	const current = WorktreeBar(props)
 	assert.equal(current.props.className, 'gp-wt')
 	assert.ok(elementsOf(current).some((node) => node.props.className === 'gp-wt-chip'))
 	assert.ok(elementsOf(current).some((node) => node.props.className === 'gp-wt-badge session'))
 	assert.equal(elementsOf(current).some((node) => node.props.className === 'gp-wt-banner'), false)
-
-	let returned = 0
-	const other = WorktreeBar({ ...props, viewRoot: '/repo/wt', viewLabel: 'feat/search', viewDir: 'wt', viewingOther: true, onReturn: () => (returned += 1) })
-	const banner = elementsOf(other).find((node) => node.props.className === 'gp-wt-banner')
-	assert.ok(banner !== undefined, 'another checkout gets the return banner')
-	const button = elementsOf(banner).find((node) => typeof node.props.className === 'string' && node.props.className.split(' ').includes('gp-wt-return'))
-	button.props.onClick()
-	assert.equal(returned, 1)
-
-	// Moving the Session is a separate action from returning to its checkout.
-	let bound = ''
-	const withBind = WorktreeBar({
-		...props,
-		viewRoot: '/repo/wt',
-		viewLabel: 'feat/search',
-		viewDir: 'wt',
-		viewingOther: true,
-		onBind: (path) => (bound = path),
-	})
-	const bind = elementsOf(withBind).find((node) => node.props.className === 'gp-wt-bind')
-	assert.ok(bind !== undefined, 'the banner offers the explicit bind action')
-	bind.props.onClick()
-	assert.equal(bound, '/repo/wt')
-
-	// A missing worktree keeps the return path but cannot be bound to.
-	const noBind = WorktreeBar({ ...props, viewingOther: true, onBind: undefined })
-	assert.equal(elementsOf(noBind).some((node) => node.props.className === 'gp-wt-bind'), false)
-
-	// The fallback checkout says the Session is not in a repository.
-	const zhT = (key) => plugin.__test.messages.zh[key] ?? key
-	const outside = WorktreeBar({ ...props, t: zhT, viewingOther: true, sessionOutsideRepo: true, onBind: undefined })
-	const text = elementsOf(outside).find((node) => node.props.className === 'gp-wt-banner-text')
-	assert.ok(String(text.children.join('')).includes(plugin.__test.messages.zh['worktree.notInRepo']))
-
-	assert.equal(plugin.__test.messages.zh['worktree.return'], '回到会话')
-	assert.equal(plugin.__test.messages.en['worktree.return'], 'Back to session')
-	assert.equal(plugin.__test.messages.zh['worktree.bind'], '让会话进入')
-	assert.equal(plugin.__test.messages.en['worktree.bind'], 'Move session here')
+	assert.match(plugin.__test.messages.zh['worktree.menuHint'], /会话进入该工作树/u)
+	assert.match(plugin.__test.messages.en['worktree.menuHint'], /move the session there/iu)
 })
 
-test('worktree rows keep view and session-move actions separate', () => {
+test('worktree rows move the Session on one click and refuse unavailable rows', () => {
 	const { plugin } = loadClient()
 	const { WorktreeMenuItem } = plugin.__test
 	const t = (key) => key
 	const entry = { path: '/repo/wt', name: 'wt', branch: 'feat/search', exists: true }
-	let viewed = ''
-	let bound = ''
+	let selected = ''
 	const row = WorktreeMenuItem({
 		t,
 		entry,
@@ -1256,34 +1226,25 @@ test('worktree rows keep view and session-move actions separate', () => {
 		isSession: false,
 		isCurrent: false,
 		busy: false,
-		onSelect: (path) => (viewed = path),
-		onBind: (path) => (bound = path),
+		onSelect: (path) => (selected = path),
 	})
 	const buttons = elementsOf(row).filter((node) => node.type === 'button')
-	assert.equal(buttons.length, 2)
-	assert.equal(elementsOf(row).some((node) => node.props.className === 'gp-wt-row'), true)
+	assert.equal(buttons.length, 1)
 	buttons[0].props.onClick()
-	assert.equal(viewed, '/repo/wt')
-	buttons[1].props.onClick()
-	assert.equal(bound, '/repo/wt')
+	assert.equal(selected, '/repo/wt')
 
-	// The Session's own checkout and unusable rows have no move action.
-	for (const props of [
-		{ isSession: true, unavailable: false, onBind: (path) => (bound = path) },
-		{ isSession: false, unavailable: true, onBind: (path) => (bound = path) },
-		{ isSession: false, unavailable: false, onBind: undefined },
-	]) {
-		const reduced = WorktreeMenuItem({
-			t,
-			entry,
-			isCurrent: false,
-			busy: false,
-			onSelect: () => {},
-			...props,
-		})
-		assert.equal(elementsOf(reduced).filter((node) => node.type === 'button').length, 1)
-	}
-	assert.equal(bound, '/repo/wt')
+	// Git's unusable checkouts stay disabled: no click may start a bind.
+	const unavailable = WorktreeMenuItem({
+		t,
+		entry: { ...entry, prunable: true },
+		unavailable: true,
+		isSession: false,
+		isCurrent: false,
+		busy: false,
+		onSelect: () => {},
+	})
+	const unavailableButton = elementsOf(unavailable).find((node) => node.type === 'button')
+	assert.equal(unavailableButton.props.disabled, true)
 })
 
 test('binding failures use the localized message and keep unknown Host errors', () => {
@@ -1335,20 +1296,23 @@ test('binding failures use the localized message and keep unknown Host errors', 
 	assert.equal(errorTextOf({ code: 'unknown', message: 'Host said no' }, zh), 'Host said no')
 })
 
-test('the confirmation dialog is a centered Claude-style modal with a destructive decision', () => {
-	const { plugin } = loadClient()
-	const { ConfirmDialog, messages } = plugin.__test
+test('the confirmation dialog is a window-level Claude-style modal with a quiet destructive action', () => {
+	const { plugin, portals } = loadClient()
+	const { ConfirmDialog, discardConfirmationFor, messages } = plugin.__test
 	const zh = (key) => messages.zh[key] ?? key
 	const discarded = []
 	const canceled = []
 	const dialog = ConfirmDialog({
 		t: zh,
-		confirming: { kind: 'discardOne', path: 'src/app.ts', group: 'worktree', request: { paths: ['src/app.ts'] } },
+		confirming: discardConfirmationFor({ path: 'src/app.ts', letter: 'M', code: ' M' }, 'worktree'),
 		repo: { counts: { staged: 0, changes: 0, untracked: 0 } },
 		busy: false,
 		onCancel: () => canceled.push(true),
 		onConfirm: () => discarded.push(true),
 	})
+	assert.equal(portals.length, 1, 'the dialog is portaled to the document, not trapped in the sidebar')
+	assert.equal(portals[0].node, dialog)
+	assert.equal(portals[0].container.nodeType, 1)
 	const nodes = elementsOf(dialog)
 	assert.equal(dialog.props.className, 'gp-confirm-scrim')
 	assert.ok(nodes.some((node) => node.props.className === 'gp-confirm'))
@@ -1357,10 +1321,16 @@ test('the confirmation dialog is a centered Claude-style modal with a destructiv
 	assert.equal(card.props['aria-modal'], 'true')
 	const titleNode = nodes.find((node) => node.props.className === 'gp-confirm-title')
 	const textNode = nodes.find((node) => node.props.className === 'gp-confirm-text')
+	const pathNode = nodes.find((node) => node.props.className === 'gp-confirm-target-path')
+	const targetNode = nodes.find((node) => node.props.className === 'gp-confirm-target')
 	assert.equal(card.props['aria-labelledby'], titleNode.props.id)
-	assert.equal(card.props['aria-describedby'], textNode.props.id)
+	assert.equal(card.props['aria-describedby'], `${textNode.props.id} ${targetNode.props.id}`)
+	assert.equal(card.props['aria-busy'], undefined)
 	assert.equal(titleNode.children[0], messages.zh['confirm.discardOne'])
-	assert.ok(textNode.children[0].includes('src/app.ts'))
+	assert.equal(textNode.children[0], messages.zh['confirm.discardOneBody'])
+	assert.equal(pathNode.children[0], 'src/app.ts', 'the target path has its own quiet row')
+	assert.equal(nodes.some((node) => node.props.className === 'gp-confirm-head'), false)
+	assert.equal(nodes.some((node) => node.props.className === 'gp-confirm-icon'), false)
 
 	const buttons = nodes.filter((node) => node.type === 'button')
 	assert.equal(buttons.length, 2, 'cancel and the destructive decision, no stray close button')
@@ -1374,6 +1344,47 @@ test('the confirmation dialog is a centered Claude-style modal with a destructiv
 	assert.equal(canceled.length, 1)
 	assert.equal(discarded.length, 1)
 
+	// Clicking the mask dismisses only when the press also started there; a drag
+	// that began inside the card must not count as an outside click.
+	const outsidePress = { target: 'outside' }
+	const insidePress = { target: 'inside' }
+	canceled.length = 0
+	dialog.props.onMouseDown({ target: insidePress, currentTarget: outsidePress })
+	dialog.props.onClick({ target: outsidePress, currentTarget: outsidePress })
+	assert.equal(canceled.length, 0, 'a drag from inside the card keeps it open')
+	dialog.props.onMouseDown({ target: outsidePress, currentTarget: outsidePress })
+	dialog.props.onClick({ target: outsidePress, currentTarget: outsidePress })
+	assert.equal(canceled.length, 1)
+
+	// While the Host writes, both decisions disable and the dialog owns busy state.
+	const busyDialog = ConfirmDialog({
+		t: zh,
+		confirming: discardConfirmationFor({ path: 'src/app.ts', letter: 'M', code: ' M' }, 'worktree'),
+		repo: { counts: { staged: 0, changes: 0, untracked: 0 } },
+		busy: true,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	const busyNodes = elementsOf(busyDialog)
+	assert.equal(busyNodes.find((node) => node.props.className === 'gp-confirm').props['aria-busy'], true)
+	assert.equal(busyNodes.filter((node) => node.type === 'button').every((node) => node.props.disabled === true), true)
+	assert.equal(busyNodes.some((node) => node.props.className === 'gp-spinner'), true)
+
+	// A file absent from HEAD can only be deleted; the copy and target state say so.
+	const newFile = discardConfirmationFor({ path: 'docs/new.docx', letter: 'U', code: '??' }, 'worktree')
+	assert.equal(newFile.newFile, true)
+	const newDialog = ConfirmDialog({
+		t: zh,
+		confirming: newFile,
+		repo: undefined,
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	const newText = elementsOf(newDialog).find((node) => node.props.className === 'gp-confirm-text').children[0]
+	assert.equal(newText, messages.zh['confirm.discardNewBody'])
+	assert.ok(newText.includes('删除'))
+
 	// Binding a Session is not destructive: same centered dialog, accent action.
 	const bound = ConfirmDialog({
 		t: zh,
@@ -1383,9 +1394,15 @@ test('the confirmation dialog is a centered Claude-style modal with a destructiv
 		onCancel: () => {},
 		onConfirm: () => {},
 	})
-	const bindingButtons = elementsOf(bound).filter((node) => node.type === 'button')
+	const boundNodes = elementsOf(bound)
+	const bindingButtons = boundNodes.filter((node) => node.type === 'button')
 	assert.equal(bindingButtons.some((node) => node.props.className === 'gp-primary'), true)
 	assert.equal(bindingButtons.some((node) => node.props.className === 'gp-danger'), false)
+	assert.equal(
+		boundNodes.find((node) => node.props.className === 'gp-confirm-target-path').children[0],
+		'/repo/wt',
+	)
+	assert.equal(boundNodes.find((node) => node.props.className === 'gp-confirm-text').children[0], messages.zh['confirm.bindBody'])
 
 	// "Discard all" counts every file the Host will touch.
 	const all = ConfirmDialog({
@@ -1396,8 +1413,36 @@ test('the confirmation dialog is a centered Claude-style modal with a destructiv
 		onCancel: () => {},
 		onConfirm: () => {},
 	})
-	const allText = elementsOf(all).find((node) => node.props.className === 'gp-confirm-text').children[0]
+	const allNodes = elementsOf(all)
+	const allText = allNodes.find((node) => node.props.className === 'gp-confirm-text').children[0]
 	assert.ok(allText.includes('6'), 'the dialog names the file count')
+	assert.equal(allNodes.some((node) => node.props.className === 'gp-confirm-target'), false)
+
+	// The "all" copy does not claim there are untracked files when there are none.
+	const trackedOnly = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'discardAll' },
+		repo: { counts: { staged: 1, changes: 1, untracked: 0 } },
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	assert.equal(
+		elementsOf(trackedOnly).find((node) => node.props.className === 'gp-confirm-text').children[0],
+		messages.zh['confirm.discardAllTrackedBody'].replace('{count}', '2'),
+	)
+	const untrackedOnly = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'discardAll' },
+		repo: { counts: { staged: 0, changes: 0, untracked: 2 } },
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	assert.equal(
+		elementsOf(untrackedOnly).find((node) => node.props.className === 'gp-confirm-text').children[0],
+		messages.zh['confirm.discardAllUntrackedBody'].replace('{count}', '2'),
+	)
 })
 
 test('the panel reads its checkout from the workingDirectory projection', () => {

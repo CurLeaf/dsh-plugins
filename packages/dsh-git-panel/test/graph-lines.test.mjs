@@ -50,6 +50,7 @@ function loadClient() {
 				load: (entry) => {
 					plugin = entry.factory((name) => {
 						if (name === 'react') return stubReact()
+						if (name === 'react-dom') return { createPortal: (node) => node }
 						throw new Error(`unexpected require: ${name}`)
 					})
 				},
