@@ -366,12 +366,15 @@ window.__ModuleLoader__.load({
 			'confirm.discardOneBody': '文件会恢复到上一次提交时的状态。此操作无法撤销。',
 			'confirm.discardNewBody': '这个文件尚未提交，丢弃后会被删除。此操作无法撤销。',
 			'confirm.discardAll': '丢弃全部改动？',
-			'confirm.discardAllBody': '{count} 个文件将恢复到上一次提交时的状态，未跟踪的文件会被删除。此操作无法撤销。',
-			'confirm.discardAllUntrackedBody': '{count} 个未跟踪文件会被删除。此操作无法撤销。',
+			'confirm.discardAllBody': '将丢弃 {count} 个文件的改动：已跟踪的文件恢复到上一次提交时的状态，未跟踪或尚未提交的文件会被删除。此操作无法撤销。',
 			'confirm.discardAllTrackedBody': '{count} 个文件将恢复到上一次提交时的状态。此操作无法撤销。',
+			'confirm.discardAllTrackedOneBody': '{count} 个文件将恢复到上一次提交时的状态。此操作无法撤销。',
+			'confirm.discardAllNewBody': '{count} 个未跟踪或尚未提交的文件会被删除。此操作无法撤销。',
+			'confirm.discardAllNewOneBody': '{count} 个未跟踪或尚未提交的文件会被删除。此操作无法撤销。',
 			'confirm.discard': '丢弃',
 			'confirm.cancel': '取消',
 			'discard.done': '已丢弃 {count} 个文件的改动',
+			'discard.doneOne': '已丢弃 {count} 个文件的改动',
 			'commit.placeholder': '提交信息（{mod}+↵ 提交）',
 			'commit.draft': '按当前改动生成提交信息草稿',
 			'commit.draft.one': '更新 {name}',
@@ -534,12 +537,15 @@ window.__ModuleLoader__.load({
 			'confirm.discardOneBody': 'The file will be restored to its last committed state. This cannot be undone.',
 			'confirm.discardNewBody': 'This file has not been committed yet. Discarding it will remove it from the working tree. This cannot be undone.',
 			'confirm.discardAll': 'Discard all changes?',
-			'confirm.discardAllBody': '{count} files will be restored to their last committed state, and untracked files will be deleted. This cannot be undone.',
-			'confirm.discardAllUntrackedBody': '{count} untracked files will be deleted. This cannot be undone.',
+			'confirm.discardAllBody': 'This will discard changes in {count} files: tracked files return to their last committed state, and untracked or never-committed files are deleted. This cannot be undone.',
 			'confirm.discardAllTrackedBody': '{count} files will be restored to their last committed state. This cannot be undone.',
+			'confirm.discardAllTrackedOneBody': '{count} file will be restored to its last committed state. This cannot be undone.',
+			'confirm.discardAllNewBody': '{count} untracked or never-committed files will be deleted. This cannot be undone.',
+			'confirm.discardAllNewOneBody': 'This file has not been committed yet, so discarding it will delete it. This cannot be undone.',
 			'confirm.discard': 'Discard',
 			'confirm.cancel': 'Cancel',
 			'discard.done': 'Discarded changes in {count} files',
+			'discard.doneOne': 'Discarded changes in {count} file',
 			'commit.placeholder': 'Message ({mod}+↵ to commit)',
 			'commit.draft': 'Draft a commit message from the changes',
 			'commit.draft.one': 'Update {name}',
@@ -1042,16 +1048,13 @@ body[data-ds-dark-theme] .gp-confirm{box-shadow:0 24px 64px rgba(0,0,0,.5),0 4px
 .gp-confirm-target-icon .gp-ftype{width:16px;color:inherit}
 .gp-confirm-target-icon .gp-ftype svg{width:16px;height:16px}
 .gp-confirm-target-path{flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word;font-family:var(--ds-font-family-code,ui-monospace,"SF Mono",Menlo,monospace);font-size:12.5px;line-height:19px;color:inherit}
-.gp-confirm-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
-.gp-confirm-cancel,.gp-confirm .gp-primary,.gp-confirm .gp-danger{box-sizing:border-box;height:34px;padding:0 18px;border:1px solid transparent;border-radius:999px;font:inherit;font-size:13px;font-weight:500;line-height:1;letter-spacing:0;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background-color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease),border-color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease),color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease)}
+.gp-confirm-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.gp-confirm-cancel,.gp-confirm .gp-primary,.gp-confirm .gp-danger{box-sizing:border-box;height:30px;padding:0 14px;border:1px solid transparent;border-radius:999px;font:inherit;line-height:1;letter-spacing:0;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background-color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease),border-color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease),color var(--dsh-claude-duration-feedback,120ms) var(--dsh-claude-ease-standard,ease)}
 .gp-confirm-cancel{border-color:var(--dsw-alias-border-l2,#dedede);background:transparent;color:var(--dsw-alias-label-secondary,#beb6b8)}
 .gp-confirm-cancel:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,color-mix(in srgb,var(--dsw-alias-label-primary,#fdfdfd) 8%,transparent));color:var(--dsw-alias-label-primary,#fdfdfd)}
 .gp-confirm-cancel:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active,color-mix(in srgb,var(--dsw-alias-label-primary,#fdfdfd) 14%,transparent))}
-.gp-confirm .gp-primary{background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-brand-primary,#d97757));color:var(--dsw-alias-label-primary-foreground,#fff)}
-.gp-confirm .gp-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-brand-primary,#d97757))}
-.gp-confirm .gp-danger{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c0392b) 32%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c0392b) 9%,transparent);color:var(--dsw-alias-state-error-primary,#c0392b)}
-.gp-confirm .gp-danger:hover:not(:disabled){border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c0392b) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c0392b) 14%,transparent)}
-.gp-confirm .gp-danger:active:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c0392b) 19%,transparent)}
+.gp-confirm .gp-primary,.gp-confirm .gp-danger{border-color:transparent;background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-brand-primary,#d97757));color:var(--dsw-alias-label-primary-foreground,#fff)}
+.gp-confirm .gp-primary:hover:not(:disabled),.gp-confirm .gp-danger:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-brand-primary,#d97757))}
 .gp-confirm-cancel:focus-visible,.gp-confirm .gp-primary:focus-visible,.gp-confirm .gp-danger:focus-visible{outline:2px solid var(--dsw-focus-ring-color,color-mix(in srgb,var(--dsw-alias-label-primary,#fdfdfd) 45%,transparent));outline-offset:2px}
 .gp-confirm-cancel:disabled,.gp-confirm .gp-primary:disabled,.gp-confirm .gp-danger:disabled{opacity:.45;cursor:default}
 .gp-confirm .gp-danger svg{width:14px;height:14px;flex:none}
@@ -5235,7 +5238,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 								}
 								run('discard', request).then((outcome) => {
 									if (outcome.ok !== true) return
-									setNotice(fill(t('discard.done'), { count }))
+									setNotice(fill(t(count === 1 ? 'discard.doneOne' : 'discard.done'), { count }))
 								})
 							},
 						}),
@@ -5257,17 +5260,22 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		 * It is a real window-level modal, portaled to <body>, not a card squeezed
 		 * into the narrow Git column. The layout follows the local Claude skin:
 		 * a serif-leaning title, a quiet explanation, a tinted target row, and
-		 * pill actions -- Cancel first and focused, with a muted red rather than a
-		 * solid alarm-red button for the destructive choice.
+		 * pill actions like the skin's own confirmation dialog -- Cancel is an
+		 * outlined pill and the confirm action is the solid brand-accent pill.
+		 * The target row reuses FileTypeIcon, so its file icon is the same VSCode
+		 * Icons glyph the change row shows.
 		 * @param {object} props - `t`, `confirming`, `repo`, `busy` and the handlers.
 		 * @returns {object} the dialog.
 		 */
 		function ConfirmDialog({ t, confirming, repo, busy, onCancel, onConfirm }) {
 			const discardingOne = confirming.kind === 'discardOne'
 			const counts = repo?.counts ?? {}
+			const addedCount = [...(repo?.staged ?? []), ...(repo?.changes ?? [])].filter((entry) => entry?.letter === 'A').length
 			const untrackedCount = repo?.untracked?.length ?? counts.untracked ?? 0
 			const trackedCount = (repo?.staged?.length ?? counts.staged ?? 0) + (repo?.changes?.length ?? counts.changes ?? 0)
 			const totalCount = trackedCount + untrackedCount
+			const restoreCount = Math.max(0, trackedCount - addedCount)
+			const deleteCount = untrackedCount + addedCount
 			const newFile =
 				discardingOne
 				&& (confirming.newFile === true
@@ -5278,11 +5286,15 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				? t(newFile ? 'confirm.discardNewBody' : 'confirm.discardOneBody')
 				: fill(
 						t(
-							untrackedCount > 0 && trackedCount > 0
+							restoreCount > 0 && deleteCount > 0
 								? 'confirm.discardAllBody'
-								: untrackedCount > 0
-									? 'confirm.discardAllUntrackedBody'
-									: 'confirm.discardAllTrackedBody',
+								: restoreCount > 0
+									? totalCount === 1
+										? 'confirm.discardAllTrackedOneBody'
+										: 'confirm.discardAllTrackedBody'
+									: totalCount === 1
+										? 'confirm.discardAllNewOneBody'
+										: 'confirm.discardAllNewBody',
 						),
 						{ count: totalCount },
 					)

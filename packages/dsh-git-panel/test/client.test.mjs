@@ -1309,9 +1309,9 @@ test('failures use the localized message and keep unknown Host errors', () => {
 	assert.equal(errorTextOf({ code: 'unknown', message: 'Host said no' }, zh), 'Host said no')
 })
 
-test('the confirmation dialog is a window-level Claude-style modal with a quiet destructive action', () => {
+test('the confirmation dialog is a window-level Claude-style modal with one destructive decision', () => {
 	const { plugin, portals } = loadClient()
-	const { ConfirmDialog, discardConfirmationFor, messages } = plugin.__test
+	const { ConfirmDialog, discardConfirmationFor, messages, FileTypeIcon } = plugin.__test
 	const zh = (key) => messages.zh[key] ?? key
 	const discarded = []
 	const canceled = []
@@ -1342,6 +1342,11 @@ test('the confirmation dialog is a window-level Claude-style modal with a quiet 
 	assert.equal(titleNode.children[0], messages.zh['confirm.discardOne'])
 	assert.equal(textNode.children[0], messages.zh['confirm.discardOneBody'])
 	assert.equal(pathNode.children[0], 'src/app.ts', 'the target path has its own quiet row')
+	const targetIconNode = nodes.find((node) => node.props.className === 'gp-confirm-target-icon')
+	assert.ok(
+		elementsOf(targetIconNode).some((node) => node.type === FileTypeIcon),
+		'the target row uses the same VSCode file icon component as the change rows',
+	)
 	assert.equal(nodes.some((node) => node.props.className === 'gp-confirm-head'), false)
 	assert.equal(nodes.some((node) => node.props.className === 'gp-confirm-icon'), false)
 
@@ -1410,9 +1415,11 @@ test('the confirmation dialog is a window-level Claude-style modal with a quiet 
 	const allNodes = elementsOf(all)
 	const allText = allNodes.find((node) => node.props.className === 'gp-confirm-text').children[0]
 	assert.ok(allText.includes('6'), 'the dialog names the file count')
+	assert.equal(allText, messages.zh['confirm.discardAllBody'].replace('{count}', '6'))
 	assert.equal(allNodes.some((node) => node.props.className === 'gp-confirm-target'), false)
 
-	// The "all" copy does not claim there are untracked files when there are none.
+	// The "all" copy does not claim there are untracked files when there are none,
+	// and added files count as deletions rather than restorations.
 	const trackedOnly = ConfirmDialog({
 		t: zh,
 		confirming: { kind: 'discardAll' },
@@ -1435,7 +1442,50 @@ test('the confirmation dialog is a window-level Claude-style modal with a quiet 
 	})
 	assert.equal(
 		elementsOf(untrackedOnly).find((node) => node.props.className === 'gp-confirm-text').children[0],
-		messages.zh['confirm.discardAllUntrackedBody'].replace('{count}', '2'),
+		messages.zh['confirm.discardAllNewBody'].replace('{count}', '2'),
+	)
+	const addedOnly = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'discardAll' },
+		repo: { staged: [{ path: 'new.ts', letter: 'A' }], changes: [], untracked: [] },
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	assert.equal(
+		elementsOf(addedOnly).find((node) => node.props.className === 'gp-confirm-text').children[0],
+		messages.zh['confirm.discardAllNewOneBody'].replace('{count}', '1'),
+	)
+	const addedAndTracked = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'discardAll' },
+		repo: { staged: [{ path: 'new.ts', letter: 'A' }], changes: [{ path: 'old.ts', letter: 'M' }], untracked: [] },
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	assert.equal(
+		elementsOf(addedAndTracked).find((node) => node.props.className === 'gp-confirm-text').children[0],
+		messages.zh['confirm.discardAllBody'].replace('{count}', '2'),
+	)
+
+	// English keeps singular agreement for a one-file discard.
+	const en = (key) => messages.en[key] ?? key
+	const singleEnglish = ConfirmDialog({
+		t: en,
+		confirming: { kind: 'discardAll' },
+		repo: { counts: { staged: 0, changes: 1, untracked: 0 } },
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	assert.equal(
+		elementsOf(singleEnglish).find((node) => node.props.className === 'gp-confirm-text').children[0],
+		'1 file will be restored to its last committed state. This cannot be undone.',
+	)
+	assert.equal(
+		messages.en['discard.doneOne'].replace('{count}', '1'),
+		'Discarded changes in 1 file',
 	)
 })
 
