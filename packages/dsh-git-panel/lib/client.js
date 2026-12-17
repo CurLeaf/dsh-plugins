@@ -819,9 +819,8 @@ body:not([data-ds-dark-theme]) .gp-root{
 .gp-changes{flex:1;min-height:90px;padding:2px 0 8px;display:flex;flex-direction:column}
 .gp-section{flex:none}
 .gp-section-empty{flex:1;display:flex;flex-direction:column;min-height:0}
-/* Clean work tree: a centred, quiet state instead of a lonely line of text
-   floating at the top of a tall empty pane. */
-.gp-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:26px 16px;text-align:center;animation:gp-fade .16s var(--gp-ease)}
+/* Clean work tree: the state follows the section head, without a blank band. */
+.gp-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding:0 16px 12px;text-align:center;animation:gp-fade .16s var(--gp-ease)}
 .gp-empty-icon{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;color:var(--gp-label-3)}
 .gp-empty-icon svg{width:28px;height:28px;stroke-width:1.5}
 .gp-empty-title{font-size:13px;font-weight:500;letter-spacing:0;color:var(--gp-label-2)}
@@ -1227,7 +1226,7 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
    hairlines, sticky file rails and the diff washes carry the structure, so a
    long commit reads as one document instead of a stack of boxes. */
 .gp-diff{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px;background:var(--gp-bg)}
-.gp-diff-head{display:flex;align-items:center;gap:8px;padding:0 16px;height:40px;flex:none;border-bottom:.5px solid var(--gp-hairline);background:var(--gp-bg)}
+.gp-diff-head{display:flex;align-items:center;gap:8px;padding:0 16px 0 0;height:40px;flex:none;border-bottom:.5px solid var(--gp-hairline);background:var(--gp-bg)}
 .gp-diff-head .gp-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--gp-mono);font-size:11.5px;color:var(--gp-label-2)}
 .gp-diff-head .gp-path.commit{font-family:var(--gp-font);font-size:13px;font-weight:500;letter-spacing:-.01em;color:var(--gp-label)}
 .gp-diff-head .gp-ftype{flex:none;color:var(--gp-label-3)}
@@ -1236,13 +1235,13 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-diffstat i{flex:1;background:var(--gp-label-4);opacity:.24}
 .gp-diffstat i.add{background:var(--gp-diff-add-ink);opacity:.9}
 .gp-diffstat i.del{background:var(--gp-diff-del-ink);opacity:.9}
-.gp-diff-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px 12px 24px;font-family:var(--gp-mono);font-size:11.5px;line-height:20px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
+.gp-diff-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 0 24px;font-family:var(--gp-mono);font-size:11.5px;line-height:20px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
 .gp-diff-body ::-webkit-scrollbar{width:9px;height:9px}
 
 /* One file segment inside a patch: flat, sticky header, hairline seam. */
 .gp-file{display:block;min-width:0;margin:0;border:0;border-radius:0;background:transparent}
 .gp-file + .gp-file{border-top:.5px solid var(--gp-hairline)}
-.gp-file-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;height:34px;padding:0 4px;border-bottom:.5px solid var(--gp-hairline);border-radius:0;background:var(--gp-bg);cursor:pointer;user-select:none;transition:background .12s var(--gp-ease)}
+.gp-file-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;height:34px;padding:0 8px 0 0;border-bottom:.5px solid var(--gp-hairline);border-radius:0;background:var(--gp-bg);cursor:pointer;user-select:none;transition:background .12s var(--gp-ease)}
 .gp-file-head[aria-expanded="false"]{border-bottom:0}
 .gp-file-head:hover{background:color-mix(in srgb,var(--gp-label) 4%,var(--gp-bg))}
 .gp-file-head:focus-visible{outline:none;box-shadow:var(--gp-ring)}
@@ -1262,10 +1261,10 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-file-stats .gp-add{color:var(--gp-diff-add-ink)}
 .gp-file-stats .gp-del{color:var(--gp-diff-del-ink)}
 .gp-file-body{overflow-x:auto;overflow-y:hidden;border-radius:0;background:transparent}
-.gp-file-note{padding:12px 4px 14px}
+.gp-file-note{padding:12px 8px 14px 0}
 
 /* Hunk rails: a quiet neutral band carrying the range and git's function context. */
-.gp-hunk{position:sticky;left:0;display:flex;align-items:center;gap:7px;box-sizing:border-box;min-height:28px;width:100%;min-width:0;padding:4px 4px;border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,var(--gp-bg));color:var(--gp-label-3);font-size:10.5px;line-height:16px;white-space:nowrap;overflow:hidden}
+.gp-hunk{position:sticky;left:0;display:flex;align-items:center;gap:7px;box-sizing:border-box;min-height:28px;width:100%;min-width:0;padding:4px 8px 4px 0;border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,var(--gp-bg));color:var(--gp-label-3);font-size:10.5px;line-height:16px;white-space:nowrap;overflow:hidden}
 .gp-file-body > .gp-hunk:first-child{border-top:0}
 .gp-hunk-mark{flex:none;color:var(--gp-label-4);font-weight:500;letter-spacing:-.02em}
 .gp-hunk-range{flex:none;color:var(--gp-label-3);font-variant-numeric:tabular-nums}
@@ -1301,7 +1300,7 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-tok-code{color:var(--gp-tok-code)}
 
 /* A commit's message is the document's flat header, not a card above its patch. */
-.gp-commit{display:flex;flex-direction:column;gap:5px;margin:0;padding:8px 4px 14px;border:0;border-bottom:.5px solid var(--gp-hairline);border-radius:0;background:transparent}
+.gp-commit{display:flex;flex-direction:column;gap:5px;margin:0;padding:0 8px 14px 0;border:0;border-bottom:.5px solid var(--gp-hairline);border-radius:0;background:transparent}
 .gp-commit-subject{font-family:var(--gp-serif);font-size:18px;font-weight:500;letter-spacing:-.01em;line-height:1.35;word-break:break-word;color:var(--gp-label);text-wrap:pretty}
 .gp-commit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-family:var(--gp-font);font-size:11.5px;line-height:1.5;color:var(--gp-label-3)}
 .gp-commit-meta > span + span:before{content:"·";margin-right:5px;color:var(--gp-label-4)}
@@ -1317,9 +1316,9 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 /* The side pane runs narrow: drop the secondary chips before the path is
    squeezed to an ellipsis, and keep the counts that carry real information. */
 @container (max-width: 380px){
-  .gp-diff-head{padding:0 12px}
-  .gp-diff-body{padding:8px 8px 20px}
-  .gp-commit{padding:8px 4px 12px}
+  .gp-diff-head{padding:0 12px 0 0}
+  .gp-diff-body{padding:0 0 20px}
+  .gp-commit{padding:0 8px 12px 0}
   .gp-commit-subject{font-size:16px}
 }
 @container (max-width: 360px){
@@ -1357,7 +1356,7 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
     360px
   );
   height:calc(var(--dsh-conversation-viewport-height,100dvh) - 24px);
-  padding:8px 6px;
+  padding:0 6px 8px;
   overflow:hidden;
   border:.5px solid var(--dsw-alias-border-l2,transparent);
   border-radius:var(--dsw-radius-lg,12px);
@@ -1366,14 +1365,19 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
   pointer-events:auto;
   overscroll-behavior:contain;
 }
+/* The Claude skin pads the Git card on all four sides; the top edge belongs to
+   the commit field now, so the field meets the card border without a gap. */
+html body[data-dsh-claude-style] [data-chat-aside] [data-git-panel-aside]{
+  padding-top:0;
+}
 .gp-root.gp-panel{
   box-sizing:border-box;
   flex:1 1 auto;
   min-height:0;
-  padding:4px 12px 10px;
+  padding:0 12px 10px;
 }
 [data-git-panel-aside] .gp-panel{
-  padding:2px 4px 6px;
+  padding:0 4px 6px;
 }
 .gp-panel .gp-layout{
   flex:1 1 auto;
@@ -1397,9 +1401,12 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 /* The commit field sits on the surface instead of inside another filled card. */
 .gp-panel .gp-compose{
   gap:6px;
-  padding:8px 0 10px;
+  padding:0;
   border-bottom:.5px solid var(--gp-hairline);
   background:transparent;
+}
+.gp-panel .gp-changes{
+  padding-top:0;
 }
 .gp-panel .gp-input{
   min-height:32px;

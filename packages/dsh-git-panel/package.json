@@ -1,6 +1,6 @@
 {
   "name": "@qzsy/dsh-git-panel",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "A Git panel beside the session panel: workspace changes, a commit box, stage/discard, a diff preview tab, and a commit graph — modelled on the Git module of the local Cursor IDE.",
   "type": "module",
   "main": "./lib/index.js",
