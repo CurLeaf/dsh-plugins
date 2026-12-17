@@ -11,7 +11,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -247,6 +247,33 @@ test('discard removes an untracked file but never a path outside the repo', asyn
 			/escapes the repository/,
 		)
 	} finally {
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+test('discard reports a filesystem permission refusal with a stable code', async (t) => {
+	// Root bypasses directory permissions, and Windows does not use POSIX bits.
+	if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
+		t.skip('needs non-root POSIX directory permissions')
+		return
+	}
+	const dir = await repository()
+	try {
+		await writeFile(join(dir, 'tracked.txt'), 'one\ntwo\n')
+		await chmod(join(dir, '.git'), 0o555)
+		await assert.rejects(
+			() => perform({ action: 'discard', cwd: dir, paths: ['tracked.txt'], untracked: [] }, SIGNAL),
+			(error) => {
+				assert.equal(error.code, 'permission-denied')
+				assert.equal(error.details.path, 'tracked.txt')
+				assert.match(error.details.reason, /permission denied/i)
+				return true
+			},
+		)
+		// The refused write leaves the user's content exactly where it was.
+		assert.equal(await readFile(join(dir, 'tracked.txt'), 'utf8'), 'one\ntwo\n')
+	} finally {
+		await chmod(join(dir, '.git'), 0o755).catch(() => {})
 		await rm(dir, { recursive: true, force: true })
 	}
 })

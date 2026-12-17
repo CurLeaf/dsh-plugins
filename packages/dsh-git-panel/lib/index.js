@@ -1263,6 +1263,43 @@ async function unstage(cwd, request, signal) {
 }
 
 /**
+ * Whether a Git or filesystem failure is a permissions refusal rather than a
+ * Git-level error. Git prints `Permission denied` (POSIX) or `Access is denied`
+ * (Windows); Node's fs errors carry EACCES/EPERM and say the same in English.
+ * @param {unknown} failure - error or stderr text.
+ * @returns {boolean} true for a filesystem permission refusal.
+ */
+function permissionFailure(failure) {
+	const message = failure instanceof Error ? failure.message : String(failure ?? '')
+	if (failure instanceof Error && (failure.code === 'EACCES' || failure.code === 'EPERM')) return true
+	return /permission denied|access is denied|operation not permitted/iu.test(message)
+}
+
+/** A coded refusal for a write the OS denied, naming the path for the browser. */
+function permissionDenied(path, failure) {
+	const message = failure instanceof Error ? failure.message : String(failure ?? '')
+	return new PanelError('permission-denied', message, { path, reason: message })
+}
+
+/**
+ * Delete one work-tree path, preserving the difference between a filesystem
+ * permission refusal and any other failure. A refusal must not be reported as
+ * a generic `failed` error, or the browser cannot tell the user to fix the
+ * ownership of the checkout that `dsh web` runs from.
+ * @param {string} root - repository top level.
+ * @param {string} path - contained repository-relative path.
+ * @returns {Promise<void>} resolution after the path is gone.
+ */
+async function removeWorktreePath(root, path) {
+	try {
+		await rm(resolve(root, path), { recursive: true, force: true })
+	} catch (error) {
+		if (permissionFailure(error)) throw permissionDenied(path, error)
+		throw error
+	}
+}
+
+/**
  * `discard`: restore tracked paths from HEAD and delete untracked ones.
  *
  * A path that is staged but has no HEAD version (a brand-new file) makes
@@ -1296,15 +1333,17 @@ async function discard(cwd, request, signal) {
 					restored.push(path)
 					continue
 				}
+				const singleMessage = single.stderr.trim() || `git restore -- ${path} failed`
+				if (permissionFailure(singleMessage)) throw permissionDenied(path, singleMessage)
 				const known = await runGit(cwd, ['cat-file', '-e', `HEAD:${path}`], { signal })
 				if (known.exitCode === 0) {
 					// HEAD has a version, so a refused restore is a real failure: do not
 					// delete content to make the click look like it worked.
-					throw new PanelError('git-failed', single.stderr.trim() || `git restore -- ${path} failed`, { path })
+					throw new PanelError('git-failed', singleMessage, { path })
 				}
 				// New in the index and absent from HEAD: unstage, then delete.
 				await runGit(cwd, ['rm', '--cached', '-q', '--', path], writeOptions)
-				await rm(resolve(repository.root, path), { recursive: true, force: true })
+				await removeWorktreePath(repository.root, path)
 				removed.push(path)
 			}
 		}
@@ -1314,7 +1353,7 @@ async function discard(cwd, request, signal) {
 		const paths$ = containedPaths(repository, untracked)
 		for (const path of paths$) {
 			if (signal?.aborted === true) break
-			await rm(resolve(repository.root, path), { recursive: true, force: true })
+			await removeWorktreePath(repository.root, path)
 			removed.push(path)
 		}
 	}
@@ -1685,6 +1724,7 @@ export const __internals = {
 	parseRefList,
 	parseStatus,
 	parseWorktreeList,
+	permissionFailure,
 	perform,
 	readCwd,
 	runGit,

@@ -1304,7 +1304,100 @@ test('binding failures use the localized message and keep unknown Host errors', 
 		errorTextOf({ code: 'branch-in-use', message: 'occupied', details: { worktree: '/repo/wt' } }, zh),
 		'该分支已在另一个工作树检出：/repo/wt',
 	)
+	assert.equal(
+		errorTextOf({ code: 'http', message: 'HTTP 401', details: { status: 401 } }, zh),
+		messages.zh['error.unauthorized'],
+	)
+	assert.equal(
+		errorTextOf({ code: 'http', message: 'HTTP 403', details: { status: 403 } }, zh),
+		messages.zh['error.forbidden'],
+	)
+	assert.equal(
+		errorTextOf(
+			{ code: 'permission-denied', message: 'EACCES', details: { path: 'a.txt', reason: 'EACCES: permission denied' } },
+			zh,
+		),
+		`${messages.zh['error.permissionDenied'].replace('{path}', 'a.txt')}：EACCES: permission denied`,
+	)
+	// A running Host from before the coded refusal still prints raw stderr; the
+	// browser gives that the same plain-language explanation after a refresh.
+	assert.equal(
+		errorTextOf(
+			{ code: 'git-failed', message: "fatal: Unable to create '/repo/.git/index.lock': Permission denied", details: { path: 'a.txt' } },
+			zh,
+		),
+		`${messages.zh['error.permissionDenied'].replace('{path}', 'a.txt')}：fatal: Unable to create '/repo/.git/index.lock': Permission denied`,
+	)
+	assert.equal(
+		errorTextOf({ code: 'failed', message: 'EACCES: permission denied, unlink x', details: {} }, zh),
+		`${messages.zh['error.permissionDeniedNoPath']}：EACCES: permission denied, unlink x`,
+	)
 	assert.equal(errorTextOf({ code: 'unknown', message: 'Host said no' }, zh), 'Host said no')
+})
+
+test('the confirmation dialog is a centered Claude-style modal with a destructive decision', () => {
+	const { plugin } = loadClient()
+	const { ConfirmDialog, messages } = plugin.__test
+	const zh = (key) => messages.zh[key] ?? key
+	const discarded = []
+	const canceled = []
+	const dialog = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'discardOne', path: 'src/app.ts', group: 'worktree', request: { paths: ['src/app.ts'] } },
+		repo: { counts: { staged: 0, changes: 0, untracked: 0 } },
+		busy: false,
+		onCancel: () => canceled.push(true),
+		onConfirm: () => discarded.push(true),
+	})
+	const nodes = elementsOf(dialog)
+	assert.equal(dialog.props.className, 'gp-confirm-scrim')
+	assert.ok(nodes.some((node) => node.props.className === 'gp-confirm'))
+	const card = nodes.find((node) => node.props.className === 'gp-confirm')
+	assert.equal(card.props.role, 'alertdialog')
+	assert.equal(card.props['aria-modal'], 'true')
+	const titleNode = nodes.find((node) => node.props.className === 'gp-confirm-title')
+	const textNode = nodes.find((node) => node.props.className === 'gp-confirm-text')
+	assert.equal(card.props['aria-labelledby'], titleNode.props.id)
+	assert.equal(card.props['aria-describedby'], textNode.props.id)
+	assert.equal(titleNode.children[0], messages.zh['confirm.discardOne'])
+	assert.ok(textNode.children[0].includes('src/app.ts'))
+
+	const buttons = nodes.filter((node) => node.type === 'button')
+	assert.equal(buttons.length, 2, 'cancel and the destructive decision, no stray close button')
+	const cancel = buttons.find((node) => node.props.className === 'gp-confirm-cancel')
+	const confirm = buttons.find((node) => node.props.className === 'gp-danger')
+	assert.equal(cancel.props.autoFocus, true, 'focus starts on the safe choice')
+	assert.equal(cancel.children[0], messages.zh['confirm.cancel'])
+	assert.equal(confirm.children[1], messages.zh['confirm.discard'])
+	cancel.props.onClick()
+	confirm.props.onClick()
+	assert.equal(canceled.length, 1)
+	assert.equal(discarded.length, 1)
+
+	// Binding a Session is not destructive: same centered dialog, accent action.
+	const bound = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'bindWorktree', path: '/repo/wt', name: 'wt' },
+		repo: undefined,
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	const bindingButtons = elementsOf(bound).filter((node) => node.type === 'button')
+	assert.equal(bindingButtons.some((node) => node.props.className === 'gp-primary'), true)
+	assert.equal(bindingButtons.some((node) => node.props.className === 'gp-danger'), false)
+
+	// "Discard all" counts every file the Host will touch.
+	const all = ConfirmDialog({
+		t: zh,
+		confirming: { kind: 'discardAll' },
+		repo: { counts: { staged: 1, changes: 2, untracked: 3 } },
+		busy: false,
+		onCancel: () => {},
+		onConfirm: () => {},
+	})
+	const allText = elementsOf(all).find((node) => node.props.className === 'gp-confirm-text').children[0]
+	assert.ok(allText.includes('6'), 'the dialog names the file count')
 })
 
 test('the panel reads its checkout from the workingDirectory projection', () => {

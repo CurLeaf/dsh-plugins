@@ -279,6 +279,10 @@ window.__ModuleLoader__.load({
 			'error.worktreeUnavailable': '这个工作树不存在或不可用',
 			'error.differentRepo': '这个工作树属于另一个仓库，不能绑定当前会话',
 			'error.sessionNotInRepo': '当前会话的工作目录不在 Git 仓库中，无法绑定工作树',
+			'error.unauthorized': '浏览器登录状态已失效（HTTP 401），请重新打开 dsh web 打印的地址再试',
+			'error.forbidden': '当前连接没有执行 Git 写操作的权限（HTTP 403），请用本机 dsh web 打印的地址打开面板；共享或远程连接可能受限',
+			'error.permissionDenied': '运行 dsh 的用户没有修改这个仓库的系统权限（涉及 {path}）',
+			'error.permissionDeniedNoPath': '运行 dsh 的用户没有修改这个仓库的系统权限',
 			'empty.noSession': '这个面板需要一个打开的会话',
 			'empty.noRepo': '当前会话的工作目录不在 Git 仓库里',
 			'empty.cleanTitle': '工作区干净',
@@ -307,7 +311,6 @@ window.__ModuleLoader__.load({
 			'worktree.returnTitle': '回到会话所在的工作树',
 			'worktree.bind': '让会话进入',
 			'worktree.bindTitle': '把会话的工作目录切换到此工作树：{name}',
-			'worktree.bindConfirm': '让会话进入 {name}？会话的工作目录会切换到 {path}，模型下一次请求时会收到目录变更通知。',
 			'worktree.bindAction': '进入',
 			'worktree.bound': '会话已进入 {name}',
 			'worktree.notInRepo': '会话不在仓库中',
@@ -370,8 +373,12 @@ window.__ModuleLoader__.load({
 			'change.C': '复制',
 			'change.T': '类型变更',
 			'change.conflict': '冲突（双方都改过）',
-			'confirm.discardOne': '丢弃 {path} 的改动？这一步不能撤销。',
-			'confirm.discardAll': '丢弃全部改动？{count} 个文件会回到 HEAD 的状态，未跟踪文件会被删除。这一步不能撤销。',
+			'confirm.discardOne': '丢弃这个文件的改动？',
+			'confirm.discardOneBody': '将丢弃 {path} 的改动，此操作无法撤销。',
+			'confirm.discardAll': '丢弃全部改动？',
+			'confirm.discardAllBody': '{count} 个文件将恢复到 HEAD 状态，未跟踪的文件会被删除。此操作无法撤销。',
+			'confirm.bindTitle': '让会话进入 {name}？',
+			'confirm.bindBody': '会话的工作目录会切换到 {path}，模型下一次请求时会收到目录变更通知。',
 			'confirm.discard': '丢弃',
 			'confirm.cancel': '取消',
 			'discard.done': '已丢弃 {count} 个文件的改动',
@@ -451,6 +458,10 @@ window.__ModuleLoader__.load({
 			'error.worktreeUnavailable': 'That worktree is missing or unavailable',
 			'error.differentRepo': 'That worktree belongs to another repository',
 			'error.sessionNotInRepo': 'The session working directory is not a Git work tree',
+			'error.unauthorized': 'Your browser sign-in has expired (HTTP 401). Reopen the URL printed by dsh web and try again.',
+			'error.forbidden': 'This connection cannot run Git write actions (HTTP 403). Open the panel from the URL printed by dsh web on this machine; shared or remote connections may be restricted.',
+			'error.permissionDenied': 'The user running dsh cannot modify this repository (path: {path})',
+			'error.permissionDeniedNoPath': 'The user running dsh cannot modify this repository',
 			'empty.noSession': 'This panel needs an open session',
 			'empty.noRepo': 'The session working directory is not a Git work tree',
 			'empty.cleanTitle': 'The work tree is clean',
@@ -479,7 +490,6 @@ window.__ModuleLoader__.load({
 			'worktree.returnTitle': 'Back to the session worktree',
 			'worktree.bind': 'Move session here',
 			'worktree.bindTitle': 'Move the session into this worktree: {name}',
-			'worktree.bindConfirm': 'Move the session into {name}? Its working directory becomes {path}; the model receives a directory-change notice on its next request.',
 			'worktree.bindAction': 'Move',
 			'worktree.bound': 'Session moved into {name}',
 			'worktree.notInRepo': 'the session is not in a repository',
@@ -542,8 +552,12 @@ window.__ModuleLoader__.load({
 			'change.C': 'Copied',
 			'change.T': 'Type changed',
 			'change.conflict': 'Conflict',
-			'confirm.discardOne': 'Discard the changes in {path}? This cannot be undone.',
-			'confirm.discardAll': 'Discard every change? {count} files go back to HEAD and untracked files are deleted. This cannot be undone.',
+			'confirm.discardOne': 'Discard the changes in this file?',
+			'confirm.discardOneBody': 'The changes in {path} will be discarded. This cannot be undone.',
+			'confirm.discardAll': 'Discard all changes?',
+			'confirm.discardAllBody': '{count} files will be restored to HEAD, and untracked files will be deleted. This cannot be undone.',
+			'confirm.bindTitle': 'Move the session into {name}?',
+			'confirm.bindBody': 'Its working directory becomes {path}; the model receives a directory-change notice on its next request.',
 			'confirm.discard': 'Discard',
 			'confirm.cancel': 'Cancel',
 			'discard.done': 'Discarded changes in {count} files',
@@ -1043,12 +1057,33 @@ button.gp-graph-more:hover .gp-chevron-down{transform:rotate(90deg) translateX(1
 .gp-toast{margin:8px 12px 0;padding:8px 10px;border-radius:9px;background:var(--gp-hover);color:var(--gp-label-2);font-size:12px;display:flex;gap:7px;align-items:center;animation:gp-fade .16s var(--gp-ease)}
 .gp-toast svg{width:14px;height:14px;flex:none;color:var(--gp-green)}
 
-/* --- confirm overlay ------------------------------------------------------ */
-.gp-confirm-scrim{position:absolute;inset:0;z-index:60;display:flex;align-items:flex-end;padding:10px;background:color-mix(in srgb,#000 36%,transparent);animation:gp-fade .16s var(--gp-ease)}
-.gp-confirm{flex:1;padding:10px 12px;border-radius:var(--gp-radius-l);background:color-mix(in srgb,var(--gp-surface-3) 92%,transparent);backdrop-filter:saturate(180%) blur(28px);-webkit-backdrop-filter:saturate(180%) blur(28px);border:.5px solid var(--gp-hairline);box-shadow:0 18px 44px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.2);font-size:11.5px;display:flex;gap:8px;align-items:center;animation:gp-rise .2s var(--gp-ease)}
-.gp-confirm span{flex:1;min-width:0;line-height:1.5}
+/* --- confirm dialog ------------------------------------------------------- */
+/* One centered Claude-style dialog for every confirmation: a quiet warning
+   icon, a serif-leaning title, one short explanation, and the two decisions on
+   the right. It replaces the bottom bar that a tall graph could hide. */
+.gp-confirm-scrim{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,#000 42%,transparent);animation:gp-fade .16s var(--gp-ease)}
+.gp-confirm{position:relative;box-sizing:border-box;width:min(320px,100%);max-height:100%;overflow:auto;padding:18px 18px 14px;border-radius:14px;background:var(--dsw-specific-menu,var(--gp-surface-3));border:.5px solid var(--gp-separator);box-shadow:var(--dsw-elevation-panel,0 24px 64px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.14));color:var(--gp-label);font-size:12px;display:flex;flex-direction:column;gap:16px;animation:gp-pop .18s var(--gp-ease)}
 .gp-confirm:focus{outline:none}
-.gp-confirm .gp-primary{height:26px;padding:0 10px;font-size:11.5px;flex:none}
+.gp-confirm-head{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.gp-confirm-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-top:1px;border-radius:50%;background:color-mix(in srgb,var(--gp-red) 12%,transparent);color:var(--gp-red)}
+.gp-confirm-icon svg{width:15px;height:15px;flex:none}
+.gp-confirm-icon.neutral{background:var(--gp-accent-soft);color:var(--gp-accent)}
+.gp-confirm-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.gp-confirm-title{margin:0;color:var(--gp-label);font-family:var(--dsh-claude-font-serif,var(--gp-font));font-size:15px;font-weight:500;line-height:1.32;letter-spacing:-.015em;overflow-wrap:anywhere}
+.gp-confirm-text{margin:0;color:var(--gp-label-2);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.gp-confirm-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.gp-confirm-cancel{height:30px;padding:0 12px;border-radius:8px;border:.5px solid var(--gp-separator);background:transparent;color:var(--gp-label-2);font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:background .12s var(--gp-ease),color .12s var(--gp-ease),border-color .12s var(--gp-ease)}
+.gp-confirm-cancel:hover:not(:disabled){background:var(--gp-hover);color:var(--gp-label);border-color:var(--gp-label-4)}
+.gp-confirm-cancel:active:not(:disabled){background:var(--gp-press)}
+.gp-confirm-cancel:focus-visible{outline:none;box-shadow:var(--gp-ring)}
+.gp-confirm-cancel:disabled{opacity:.45;cursor:default}
+.gp-danger{height:30px;padding:0 12px;border-radius:8px;border:none;background:color-mix(in srgb,var(--gp-red) 84%,#000 16%);color:#fff;font:inherit;font-size:12px;font-weight:560;letter-spacing:-.01em;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .12s var(--gp-ease),transform .08s var(--gp-ease)}
+.gp-danger:hover:not(:disabled){background:color-mix(in srgb,var(--gp-red) 76%,#000 24%)}
+.gp-danger:active:not(:disabled){transform:scale(.99)}
+.gp-danger:focus-visible{outline:none;box-shadow:var(--gp-ring)}
+.gp-danger:disabled{background:color-mix(in srgb,var(--gp-label) 5%,transparent);color:var(--gp-label-4);cursor:default}
+.gp-danger svg{width:14px;height:14px;flex:none}
+.gp-confirm .gp-primary{height:30px;padding:0 12px;font-size:12px;flex:none}
 
 /* --- diff page ------------------------------------------------------------ */
 /* A unified diff laid out like the VS Code diff editor: dual line-number
@@ -1385,12 +1420,6 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 }
 .gp-panel .gp-menu button:hover:not(:disabled) svg{
   color:currentColor;
-}
-.gp-panel .gp-confirm{
-  border-radius:10px;
-  background:var(--dsw-specific-menu,var(--gp-surface-3));
-  backdrop-filter:none;
-  -webkit-backdrop-filter:none;
 }
 .gp-panel .gp-error,
 .gp-panel .gp-toast{
@@ -3410,7 +3439,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							icon: { key: MENU_ICON_KEYS.discard },
 							danger: true,
 							failureLabel: t('menu.failed.discard'),
-							// Discarding asks first; the panel owns the confirmation bar.
+							// Discarding asks first; the panel owns the confirmation dialog.
 							run: () => panel.confirmDiscard(entry, group),
 						})
 						break
@@ -4041,7 +4070,10 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			'worktree-unavailable': 'error.worktreeUnavailable',
 			'different-repo': 'error.differentRepo',
 			'session-not-in-repo': 'error.sessionNotInRepo',
+			'permission-denied': 'error.permissionDenied',
 		}
+		/** Git and Node spell the same filesystem refusal in a few ways. */
+		const PERMISSION_FAILURE = /permission denied|access is denied|operation not permitted|eacces|eperm/iu
 
 		/**
 		 * The line the panel shows for a failed Host action.
@@ -4058,10 +4090,30 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			if (failure.code === 'branch-in-use' && typeof failure.details?.worktree === 'string') {
 				return fill(t('branch.inUseError'), { path: failure.details.worktree })
 			}
+			// The route's own two refusals: a stale browser sign-in (401) and a
+			// connection that is not this host's owner (403, e.g. a shared view).
+			// Naming them beats the bare "HTTP 403" the old panel used to show.
+			if (failure.code === 'http') {
+				const status = Number(failure.details?.status)
+				if (status === 401) return t('error.unauthorized')
+				if (status === 403) return t('error.forbidden')
+			}
+			const rawMessage = String(failure.message ?? '')
+			const path = typeof failure.details?.path === 'string' ? failure.details.path : ''
+			// An older Host (or another action) can still answer with raw git/Node
+			// stderr. Translate those refusals in the browser too, so the message is
+			// useful without waiting for the Host half to reload.
+			if (failure.code !== 'permission-denied' && PERMISSION_FAILURE.test(rawMessage)) {
+				const base = path === '' ? t('error.permissionDeniedNoPath') : fill(t('error.permissionDenied'), { path })
+				return rawMessage.trim() === '' ? base : `${base}：${rawMessage.trim()}`
+			}
 			const key = ERROR_KEYS[String(failure.code ?? '')]
-			if (key === undefined) return String(failure.message ?? '')
+			if (key === undefined) return rawMessage
 			const reason = typeof failure.details?.reason === 'string' ? failure.details.reason.trim() : ''
-			const base = t(key)
+			const base =
+				key === 'error.permissionDenied' && path === ''
+					? t('error.permissionDeniedNoPath')
+					: fill(t(key), { path })
 			return reason === '' ? base : `${base}：${reason}`
 		}
 
@@ -5291,9 +5343,9 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 								),
 				),
 				),
-								confirming === undefined
+				confirming === undefined
 					? null
-					: h(ConfirmBar, {
+					: h(ConfirmDialog, {
 							t,
 							confirming,
 							repo,
@@ -5335,38 +5387,66 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			return paths
 		}
 
+		/** Counter for the dialog's per-mount aria ids. */
+		let confirmSequence = 0
+
 		/**
-		 * The in-panel confirmation overlay: discards and moving the Session
-		 * into another worktree never happen on one click.
+		 * The in-panel confirmation dialog: discards and moving the Session into
+		 * another worktree never happen on one click.
 		 *
-		 * It is anchored to the bottom edge of the panel (`position:absolute` in a
-		 * positioned `.gp-root`) instead of being the last flex row of the column,
-		 * where a tall graph pushed it out of view.
+		 * It is centered over the panel (Claude's dialog language): a warning or
+		 * worktree glyph, a short title and explanation, and Cancel before the
+		 * destructive decision. Being absolutely positioned in `.gp-root` keeps it
+		 * in view regardless of how tall the graph is.
 		 * @param {object} props - `t`, `confirming`, `repo`, `busy` and the handlers.
-		 * @returns {object} the overlay.
+		 * @returns {object} the dialog.
 		 */
-		function ConfirmBar({ t, confirming, repo, busy, onCancel, onConfirm }) {
+		function ConfirmDialog({ t, confirming, repo, busy, onCancel, onConfirm }) {
 			const binding = confirming.kind === 'bindWorktree'
-			const text = binding
-				? fill(t('worktree.bindConfirm'), {
-						name: confirming.name ?? worktreeNameOf(confirming.path),
-						path: confirming.path,
-					})
+			const title = binding
+				? fill(t('confirm.bindTitle'), { name: confirming.name ?? worktreeNameOf(confirming.path) })
 				: confirming.kind === 'discardOne'
-					? fill(t('confirm.discardOne'), { path: confirming.path })
-					: fill(t('confirm.discardAll'), { count: (repo?.counts?.staged ?? 0) + (repo?.counts?.changes ?? 0) + (repo?.counts?.untracked ?? 0) })
+					? t('confirm.discardOne')
+					: t('confirm.discardAll')
+			const text = binding
+				? fill(t('confirm.bindBody'), { path: confirming.path })
+				: confirming.kind === 'discardOne'
+					? fill(t('confirm.discardOneBody'), { path: confirming.path })
+					: fill(t('confirm.discardAllBody'), {
+							count: (repo?.counts?.staged ?? 0) + (repo?.counts?.changes ?? 0) + (repo?.counts?.untracked ?? 0),
+						})
 			const label = binding ? t('worktree.bindAction') : t('confirm.discard')
 			const dialogRef = useRef(null)
-			useEffect(() => {
-				dialogRef.current?.focus?.()
-			}, [])
+			// One dialog can be open per mounted panel; a per-mount suffix keeps
+			// their aria ids from colliding when two Chat views coexist.
+			const [id] = useState(() => `gp-confirm-${(confirmSequence += 1)}`)
+			const titleId = `${id}-title`
+			const textId = `${id}-text`
 			useEffect(() => {
 				const onKey = (event) => {
-					if (event.key === 'Escape' && busy !== true) onCancel()
+					if (event.key === 'Escape' && busy !== true) {
+						event.preventDefault()
+						onCancel()
+					}
 				}
 				window.addEventListener('keydown', onKey)
 				return () => window.removeEventListener('keydown', onKey)
 			}, [busy, onCancel])
+			/** Keep Tab inside the two decisions: the panel behind stays inert. */
+			const trapTab = (event) => {
+				if (event.key !== 'Tab') return
+				const focusable = dialogRef.current?.querySelectorAll?.('button:not(:disabled)') ?? []
+				if (focusable.length === 0) return
+				const first = focusable[0]
+				const last = focusable[focusable.length - 1]
+				if (event.shiftKey && document.activeElement === first) {
+					event.preventDefault()
+					last.focus()
+				} else if (!event.shiftKey && document.activeElement === last) {
+					event.preventDefault()
+					first.focus()
+				}
+			}
 			return h(
 				'div',
 				{
@@ -5381,21 +5461,53 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 						className: 'gp-confirm',
 						role: 'alertdialog',
 						'aria-modal': 'true',
-						'aria-label': text,
+						'aria-labelledby': titleId,
+						'aria-describedby': textId,
 						tabIndex: -1,
 						ref: dialogRef,
+						onKeyDown: trapTab,
 					},
-					h('span', null, text),
 					h(
-						'button',
-						{ type: 'button', className: 'gp-primary', disabled: busy === true, onClick: onConfirm },
-						busy === true ? h('span', { className: 'gp-spinner' }) : null,
-						label,
+						'div',
+						{ className: 'gp-confirm-head' },
+						h(
+							'span',
+							{ className: `gp-confirm-icon${binding ? ' neutral' : ''}`, 'aria-hidden': 'true' },
+							binding ? h(WorktreeIcon, { size: 15 }) : h(ChangeConflictIcon, null),
+						),
+						h(
+							'div',
+							{ className: 'gp-confirm-copy' },
+							h('h2', { className: 'gp-confirm-title', id: titleId }, title),
+							h('p', { className: 'gp-confirm-text', id: textId }, text),
+						),
 					),
 					h(
-						IconButton,
-						{ label: t('confirm.cancel'), disabled: busy === true, onClick: onCancel },
-						h('span', { 'aria-hidden': 'true' }, '✕'),
+						'div',
+						{ className: 'gp-confirm-actions' },
+						h(
+							'button',
+							{
+								type: 'button',
+								className: 'gp-confirm-cancel',
+								disabled: busy === true,
+								autoFocus: true,
+								onClick: onCancel,
+							},
+							t('confirm.cancel'),
+						),
+						h(
+							'button',
+							{
+								type: 'button',
+								className: binding ? 'gp-primary' : 'gp-danger',
+								disabled: busy === true,
+								'aria-busy': busy === true ? true : undefined,
+								onClick: onConfirm,
+							},
+							busy === true ? h('span', { className: 'gp-spinner' }) : null,
+							label,
+						),
 					),
 				),
 			)
@@ -6627,6 +6739,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				GitPanelAside,
 				GitPanelToggle,
 				GitPanelView,
+				ConfirmDialog,
 				attachPanelRuntime,
 				asideEnabled,
 				setAsideEnabled,
