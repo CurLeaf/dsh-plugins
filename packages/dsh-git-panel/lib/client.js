@@ -1223,11 +1223,11 @@ body[data-ds-dark-theme] .gp-confirm{box-shadow:0 24px 64px rgba(0,0,0,.5),0 4px
 body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-motion="reduced"] .gp-confirm{animation:none}
 
 /* --- diff page ------------------------------------------------------------ */
-/* A diff page in the Claude editorial language: warm, quiet surfaces, a serif
-   commit title, soft file cards, and code that still reads like a diff editor:
-   dual line-number gutters, a sign column, and word-level washes. */
-.gp-diff{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px;background:transparent}
-.gp-diff-head{display:flex;align-items:center;gap:8px;padding:0 16px;height:44px;flex:none;border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-surface) 42%,transparent)}
+/* A flat diff page: no card around the commit or around each file. Quiet
+   hairlines, sticky file rails and the diff washes carry the structure, so a
+   long commit reads as one document instead of a stack of boxes. */
+.gp-diff{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px;background:var(--gp-bg)}
+.gp-diff-head{display:flex;align-items:center;gap:8px;padding:0 16px;height:40px;flex:none;border-bottom:.5px solid var(--gp-hairline);background:var(--gp-bg)}
 .gp-diff-head .gp-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--gp-mono);font-size:11.5px;color:var(--gp-label-2)}
 .gp-diff-head .gp-path.commit{font-family:var(--gp-font);font-size:13px;font-weight:500;letter-spacing:-.01em;color:var(--gp-label)}
 .gp-diff-head .gp-ftype{flex:none;color:var(--gp-label-3)}
@@ -1236,15 +1236,15 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-diffstat i{flex:1;background:var(--gp-label-4);opacity:.24}
 .gp-diffstat i.add{background:var(--gp-diff-add-ink);opacity:.9}
 .gp-diffstat i.del{background:var(--gp-diff-del-ink);opacity:.9}
-.gp-diff-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:18px 18px 30px;font-family:var(--gp-mono);font-size:11.5px;line-height:20px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
+.gp-diff-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px 12px 24px;font-family:var(--gp-mono);font-size:11.5px;line-height:20px;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-scrollbar-bg-l2,#3b3b40) transparent}
 .gp-diff-body ::-webkit-scrollbar{width:9px;height:9px}
 
-/* One file inside a multi-file patch (commit / every-change preview). */
-.gp-file{display:flex;flex-direction:column;min-width:0;margin:0 0 14px;border:.5px solid var(--gp-hairline);border-radius:var(--gp-radius-l);background:color-mix(in srgb,var(--gp-surface) 58%,transparent);overflow:visible;animation:gp-fade .18s var(--gp-ease)}
-.gp-file:last-child{margin-bottom:0}
-.gp-file-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 11px;border-bottom:.5px solid var(--gp-hairline);border-radius:calc(var(--gp-radius-l) - 1px) calc(var(--gp-radius-l) - 1px) 0 0;background:color-mix(in srgb,var(--gp-surface-2) 94%,transparent);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);cursor:pointer;user-select:none;transition:background .12s var(--gp-ease)}
-.gp-file-head[aria-expanded="false"]{border-bottom:0;border-radius:calc(var(--gp-radius-l) - 1px)}
-.gp-file-head:hover{background:var(--gp-surface-3)}
+/* One file segment inside a patch: flat, sticky header, hairline seam. */
+.gp-file{display:block;min-width:0;margin:0;border:0;border-radius:0;background:transparent}
+.gp-file + .gp-file{border-top:.5px solid var(--gp-hairline)}
+.gp-file-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;height:34px;padding:0 4px;border-bottom:.5px solid var(--gp-hairline);border-radius:0;background:var(--gp-bg);cursor:pointer;user-select:none;transition:background .12s var(--gp-ease)}
+.gp-file-head[aria-expanded="false"]{border-bottom:0}
+.gp-file-head:hover{background:color-mix(in srgb,var(--gp-label) 4%,var(--gp-bg))}
 .gp-file-head:focus-visible{outline:none;box-shadow:var(--gp-ring)}
 .gp-file-head .gp-ftype{flex:none;opacity:.85}
 .gp-file-head .gp-chevron{color:var(--gp-label-4);transition:transform .15s var(--gp-ease)}
@@ -1253,19 +1253,19 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-file-dir{color:var(--gp-label-3);overflow:hidden;text-overflow:ellipsis}
 .gp-file-name{color:var(--gp-label);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .gp-file-old{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gp-label-3);font-size:10.5px}
-.gp-file-tag{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:17px;padding:0 5px;border-radius:5px;font-size:9.5px;font-weight:600;letter-spacing:.02em;line-height:1}
-.gp-file-tag.M{color:var(--gp-orange);background:color-mix(in srgb,var(--gp-orange) 12%,transparent)}
-.gp-file-tag.A{color:var(--gp-diff-add-ink);background:color-mix(in srgb,var(--gp-diff-add-ink) 12%,transparent)}
-.gp-file-tag.D{color:var(--gp-diff-del-ink);background:color-mix(in srgb,var(--gp-diff-del-ink) 12%,transparent)}
-.gp-file-tag.R{color:var(--gp-blue);background:color-mix(in srgb,var(--gp-blue) 14%,transparent)}
+.gp-file-tag{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:12px;height:auto;padding:0;border-radius:0;background:transparent;font-size:10px;font-weight:600;letter-spacing:.02em;line-height:1}
+.gp-file-tag.M{color:var(--gp-orange)}
+.gp-file-tag.A{color:var(--gp-diff-add-ink)}
+.gp-file-tag.D{color:var(--gp-diff-del-ink)}
+.gp-file-tag.R{color:var(--gp-blue)}
 .gp-file-stats{margin-left:auto;flex:none;display:flex;align-items:center;gap:7px;padding-left:8px;font-size:11px;font-variant-numeric:tabular-nums}
 .gp-file-stats .gp-add{color:var(--gp-diff-add-ink)}
 .gp-file-stats .gp-del{color:var(--gp-diff-del-ink)}
-.gp-file-body{overflow-x:auto;overflow-y:hidden;border-radius:0 0 calc(var(--gp-radius-l) - 1px) calc(var(--gp-radius-l) - 1px);background:color-mix(in srgb,var(--gp-bg) 16%,transparent)}
-.gp-file-note{padding:14px 16px 16px}
+.gp-file-body{overflow-x:auto;overflow-y:hidden;border-radius:0;background:transparent}
+.gp-file-note{padding:12px 4px 14px}
 
 /* Hunk rails: a quiet neutral band carrying the range and git's function context. */
-.gp-hunk{position:sticky;left:0;display:flex;align-items:center;gap:7px;box-sizing:border-box;min-height:28px;width:100%;min-width:0;padding:4px 14px;border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,var(--gp-bg));color:var(--gp-label-3);font-size:10.5px;line-height:16px;white-space:nowrap;overflow:hidden}
+.gp-hunk{position:sticky;left:0;display:flex;align-items:center;gap:7px;box-sizing:border-box;min-height:28px;width:100%;min-width:0;padding:4px 4px;border-top:.5px solid var(--gp-hairline);border-bottom:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,var(--gp-bg));color:var(--gp-label-3);font-size:10.5px;line-height:16px;white-space:nowrap;overflow:hidden}
 .gp-file-body > .gp-hunk:first-child{border-top:0}
 .gp-hunk-mark{flex:none;color:var(--gp-label-4);font-weight:500;letter-spacing:-.02em}
 .gp-hunk-range{flex:none;color:var(--gp-label-3);font-variant-numeric:tabular-nums}
@@ -1300,14 +1300,14 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 .gp-tok-heading{color:var(--gp-tok-heading);font-weight:600}
 .gp-tok-code{color:var(--gp-tok-code)}
 
-/* A commit's message: a serif article above its patch rather than a dense row. */
-.gp-commit{display:flex;flex-direction:column;gap:9px;margin:0 0 18px;padding:20px 20px 18px;border:.5px solid var(--gp-hairline);border-radius:var(--gp-radius-l);background:color-mix(in srgb,var(--gp-surface) 66%,transparent);animation:gp-fade .18s var(--gp-ease)}
-.gp-commit-subject{font-family:var(--gp-serif);font-size:21px;font-weight:500;letter-spacing:-.015em;line-height:1.35;word-break:break-word;color:var(--gp-label);text-wrap:pretty}
-.gp-commit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-family:var(--gp-font);font-size:11.5px;line-height:1.5;color:var(--gp-label-3)}
-.gp-commit-meta > span + span:before{content:"·";margin-right:6px;color:var(--gp-label-4)}
-.gp-commit-hash{font-family:var(--gp-mono);font-size:10.5px;color:var(--gp-accent);background:var(--gp-accent-soft);border-radius:999px;padding:1px 8px;line-height:18px}
+/* A commit's message is the document's flat header, not a card above its patch. */
+.gp-commit{display:flex;flex-direction:column;gap:5px;margin:0;padding:8px 4px 14px;border:0;border-bottom:.5px solid var(--gp-hairline);border-radius:0;background:transparent}
+.gp-commit-subject{font-family:var(--gp-serif);font-size:18px;font-weight:500;letter-spacing:-.01em;line-height:1.35;word-break:break-word;color:var(--gp-label);text-wrap:pretty}
+.gp-commit-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-family:var(--gp-font);font-size:11.5px;line-height:1.5;color:var(--gp-label-3)}
+.gp-commit-meta > span + span:before{content:"·";margin-right:5px;color:var(--gp-label-4)}
+.gp-commit-hash{font-family:var(--gp-mono);font-size:10.5px;color:var(--gp-accent);background:transparent;border-radius:0;padding:0;line-height:18px}
 .gp-commit-author{color:var(--gp-label-2)}
-.gp-commit-body{margin-top:1px;padding-top:12px;border-top:.5px solid var(--gp-hairline);max-height:168px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--gp-font);font-size:12.5px;line-height:1.7;color:var(--gp-label-2)}
+.gp-commit-body{margin-top:3px;padding-top:0;border-top:0;max-height:160px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:var(--gp-font);font-size:12.5px;line-height:1.65;color:var(--gp-label-2)}
 
 /* First paint: a few skeleton rows instead of a jump-cut. */
 .gp-skeleton{padding:4px 0}
@@ -1318,9 +1318,9 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
    squeezed to an ellipsis, and keep the counts that carry real information. */
 @container (max-width: 380px){
   .gp-diff-head{padding:0 12px}
-  .gp-diff-body{padding:14px 12px 24px}
-  .gp-commit{padding:16px 15px 14px}
-  .gp-commit-subject{font-size:18px}
+  .gp-diff-body{padding:8px 8px 20px}
+  .gp-commit{padding:8px 4px 12px}
+  .gp-commit-subject{font-size:16px}
 }
 @container (max-width: 360px){
   .gp-diff-head .gp-tag-files{display:none}
@@ -1328,7 +1328,7 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 }
 
 /* --- misc ----------------------------------------------------------------- */
-.gp-tag{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;border:.5px solid var(--gp-hairline);background:color-mix(in srgb,var(--gp-label) 3%,transparent);color:var(--gp-label-3);font-size:10px;font-weight:500;letter-spacing:.01em}
+.gp-tag{display:inline-flex;align-items:center;height:18px;padding:0;border:0;border-radius:0;background:transparent;color:var(--gp-label-3);font-size:10.5px;font-weight:500;letter-spacing:.01em}
 .gp-spinner{display:inline-block;width:11px;height:11px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gp-spin .7s linear infinite}
 @keyframes gp-spin{to{transform:rotate(360deg)}}
 @keyframes gp-pop{from{opacity:0;transform:scale(.97) translateY(-3px)}to{opacity:1;transform:none}}
