@@ -18,6 +18,10 @@
  * staged row); right-click opens the shared context menu with the navigation,
  * modification and path groups in that order. New tabs keep opening in the
  * right Sidebar, which is this product's editor area.
+ *
+ * A commit graph row does the same thing as its "see what changed" action:
+ * selecting it opens that commit's diff tab in the right Sidebar (expanding
+ * the Sidebar when it is collapsed) while still loading the inline details.
  */
 window.__ModuleLoader__.load({
 	id: '@qzsy/dsh-git-panel',
@@ -257,6 +261,7 @@ window.__ModuleLoader__.load({
 			'diff.type.label': '改动预览',
 			'diff.title': '改动',
 			'diff.title.path': '{path} · 改动',
+			'diff.title.commit': '{hash} - {subject}',
 			'diff.mode.staged': '已暂存',
 			'diff.mode.worktree': '未暂存',
 			'diff.mode.untracked': '新文件',
@@ -428,6 +433,7 @@ window.__ModuleLoader__.load({
 			'diff.type.label': 'Change preview',
 			'diff.title': 'Changes',
 			'diff.title.path': '{path} · changes',
+			'diff.title.commit': '{hash} - {subject}',
 			'diff.mode.staged': 'staged',
 			'diff.mode.worktree': 'unstaged',
 			'diff.mode.untracked': 'new file',
@@ -1534,6 +1540,26 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			if (group === 'staged') return { path, staged: true, ...base }
 			if (group === 'untracked' || entry?.code === '??') return { path, untracked: true, ...base }
 			return { path, ...base }
+		}
+
+		/**
+		 * Navigation params for one commit's diff tab.
+		 *
+		 * The subject rides along with the hash so the tab chip and the page
+		 * header can name the commit immediately, before `git show` answers.
+		 * @param {object} commit - graph row commit.
+		 * @param {string} [cwd] - repository working directory.
+		 * @returns {object} params for the `git-diff` tab.
+		 */
+		function commitDiffRequest(commit, cwd) {
+			const hash = String(commit?.hash ?? '')
+			const subject = String(commit?.subject ?? '').trim()
+			const base = typeof cwd === 'string' && cwd !== '' ? { cwd } : {}
+			return {
+				hash,
+				...(subject === '' ? {} : { subject }),
+				...base,
+			}
 		}
 
 		/**
@@ -4648,6 +4674,21 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				[tabActions, repo],
 			)
 
+			/** Open one commit's changes in the right Sidebar, expanding it if needed. */
+			const openCommitDiff = useCallback(
+				(commit) => {
+					if (typeof tabActions?.openTab !== 'function') return
+					const params = commitDiffRequest(commit, cwd)
+					if (params.hash === '') return
+					try {
+						tabActions.openTab(DIFF_KIND, { params })
+					} catch (failure) {
+						setError(failure)
+					}
+				},
+				[cwd, tabActions],
+			)
+
 			/** Open one changed file itself — the same previewer a file link uses. */
 			const openFile = useCallback(
 				(entry) => {
@@ -4799,6 +4840,9 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 					setSelected(commit.hash)
 					setDetail(undefined)
 					setDetailLoading(true)
+					// Selecting a commit is also the request to see its changes:
+					// the right Sidebar expands and shows the commit's diff tab.
+					openCommitDiff(commit)
 					const requestCwd = cwd
 					call('commitDetail', { cwd: cwd, hash: commit.hash })
 						.then((next) => {
@@ -4811,7 +4855,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 							if (cwdRef.current === requestCwd) setDetailLoading(false)
 						})
 				},
-				[cwd, selected],
+				[cwd, openCommitDiff, selected],
 			)
 
 			const onCommit = useCallback(
@@ -5180,7 +5224,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 																	detail,
 																	loading: detailLoading,
 																	copied,
-																	onOpenDiff: (commit) => tabActions?.openTab(DIFF_KIND, { params: { hash: commit.hash, cwd: repo?.cwd } }),
+																	onOpenDiff: openCommitDiff,
 																	onCopy: (commit) => {
 																		try {
 																			navigator.clipboard?.writeText?.(commit.hash)
@@ -5879,6 +5923,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			const sessionId = props.sessionId
 			const tabInfo = props.useTabInfo()
 			const params = tabInfo?.tab?.navigation?.params
+			const paramSubject = typeof params?.subject === 'string' ? params.subject.trim() : ''
 			const revision = tabInfo?.tab?.navigation?.revision ?? 0
 			const tabActions = tabInfo?.tab?.actions
 			const sessionCwd = useSessionCwd(props.useProjection, props.useSessions, sessionId)
@@ -5967,11 +6012,12 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 
 			const commit = model.commit
 			const subject = commit !== null && commit.subject !== '' ? commit.subject : ''
+			const commitSubject = paramSubject !== '' ? paramSubject : subject
 			const title =
 				typeof request.path === 'string' && request.path !== ''
 					? request.path
-					: subject !== ''
-						? subject
+					: commitSubject !== ''
+						? commitSubject
 						: request.all === true
 							? t('diff.all')
 							: request.hash !== undefined
@@ -6048,7 +6094,17 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 			const t = props.t ?? ((key) => key)
 			const params = props.useTabInfo()?.tab?.navigation?.params ?? {}
 			if (typeof params.path === 'string' && params.path !== '') return h('span', null, fill(t('diff.title.path'), { path: params.path }))
-			if (typeof params.hash === 'string' && params.hash !== '') return h('span', null, fill(t('diff.title.path'), { path: params.hash.slice(0, 7) }))
+			if (typeof params.hash === 'string' && params.hash !== '') {
+				const hash = params.hash.slice(0, 7)
+				const subject = typeof params.subject === 'string' ? params.subject.trim() : ''
+				return h(
+					'span',
+					null,
+					subject === ''
+						? fill(t('diff.title.path'), { path: hash })
+						: fill(t('diff.title.commit'), { hash, subject }),
+				)
+			}
 			return h('span', null, t('diff.title'))
 		}
 
@@ -6640,6 +6696,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				messages: { zh, en },
 				changeKindOf,
 				diffRequestFor,
+				commitDiffRequest,
 				discardRequestFor,
 				discardConfirmationFor,
 				previewsAsImage,
@@ -6678,6 +6735,7 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				sessionPanelShown,
 				DiffSkeleton,
 				DiffBody,
+				DiffTitleView,
 				branchActionOf,
 				sameWorktreePath,
 				sessionCwdOf,

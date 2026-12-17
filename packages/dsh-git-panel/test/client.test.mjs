@@ -950,6 +950,34 @@ test('a change row carries the right diff request, including untracked files', (
 	)
 })
 
+test('a commit row carries the message its diff tab is titled with', () => {
+	const { plugin } = loadClient()
+	const { commitDiffRequest, DiffTitleView } = plugin.__test
+
+	const params = commitDiffRequest(
+		{ hash: '1b45c32abcdef0123456789', subject: 'fix(tenant): 修正卖场公众号绑定' },
+		'/repo',
+	)
+	assert.deepEqual(JSON.parse(JSON.stringify(params)), {
+		hash: '1b45c32abcdef0123456789',
+		subject: 'fix(tenant): 修正卖场公众号绑定',
+		cwd: '/repo',
+	})
+	// A subjectless commit and a tab opened without a checkout still work.
+	assert.deepEqual(JSON.parse(JSON.stringify(commitDiffRequest({ hash: 'abcdef1' }))), { hash: 'abcdef1' })
+	assert.deepEqual(JSON.parse(JSON.stringify(commitDiffRequest({ hash: 'abcdef1', subject: '  ' }, ''))), { hash: 'abcdef1' })
+
+	const messages = plugin.__test.messages.zh
+	const t = (key) => messages[key] ?? key
+	const title = (navigationParams) =>
+		DiffTitleView({ t, useTabInfo: () => ({ tab: { navigation: { params: navigationParams } } }) }).children[0]
+	// The chip can name the commit before the patch arrives; older params still
+	// fall back to the hash-only label.
+	assert.equal(title(params), '1b45c32 - fix(tenant): 修正卖场公众号绑定')
+	assert.equal(title({ hash: '1b45c32abcdef0123456789' }), '1b45c32 · 改动')
+	assert.equal(title({ hash: '1b45c32', subject: '  ' }), '1b45c32 · 改动')
+})
+
 test('a discard request keeps untracked paths out of the tracked list', () => {
 	const { plugin } = loadClient()
 	const { discardRequestFor } = plugin.__test
