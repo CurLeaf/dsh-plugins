@@ -1,14 +1,14 @@
 # @qzsy/dsh-git-panel
 
-对话右侧的一个 **Git 面板**（与会话面板并排）：当前会话工作目录的改动、提交框、暂存/丢弃、改动预览标签页，和一张提交分支图。会话被 Agent 移进 linked worktree 时，面板跟着当前工作树走；同一仓库有多个 worktree 时，可以在面板里看清并只读切换它们（不改变会话的工作目录）。
+右侧栏里的一个 **Git 面板**：当前会话工作目录的改动、提交框、暂存/丢弃、改动预览标签页，和一张提交分支图。会话被 Agent 移进 linked worktree 时，面板跟着当前工作树走；同一仓库有多个 worktree 时，可以在面板里看清并只读切换它们（不改变会话的工作目录）。
 
-功能与交互按本机 Cursor IDE 的 Git 模块对齐——它的源码控制面板（`CHANGES`）加上面板底下那张源码控制图（`GRAPH`）。差别在落点：Cursor 把它放在左侧活动栏；这里把完整面板放在对话右侧的旁侧列里，改动预览仍是右侧栏的标签页。
+功能与交互按本机 Cursor IDE 的 Git 模块对齐——它的源码控制面板（`CHANGES`）加上面板底下那张源码控制图（`GRAPH`）。差别在落点：Cursor 把它放在左侧活动栏；这里把完整面板注册为右侧栏的页面标签页，改动预览同样是右侧栏的标签页。
 
 会话工作目录不是 Git 仓库（例如停在 `~/WorkSpace` 这类聚合目录）时，面板回退到**插件自己所在的检出**：Host 启动时从包路径向上找 `.git`，不写死任何机器路径；从 npm 安装、上层没有 `.git` 时就没有回退。
 
 ## 看得见的效果
 
-面板落在对话右侧的旁侧列里（会话面板旁），页头的 Git 开关显示或隐藏它；点行打开的改动预览仍是右侧栏的标签页：
+面板落在右侧栏的页面标签页里（从右侧栏引导页或会话页头的 Git 入口打开）；点行打开的改动预览仍是右侧栏的标签页：
 
 - **顶部就是提交框**：不再有独立工具条；仓库动作全部并进了分支图顶栏（见下）。
 - **提交框**：单行提交信息输入框，`Ctrl/⌘+Enter` 直接提交；生成提交信息草稿与提交按钮左右并排收在输入框右侧，两枚都是普通的 Lucide 线性图标按钮。
@@ -39,34 +39,29 @@
 - 选中的 worktree 目录被删除或损坏时，面板显示「此工作树已不存在」，给出「回到会话」与「重试」，不会静默切换到插件自己的检出或其他仓库。
 - 本期**不做**在面板里创建 / 删除 / prune worktree，也不改 Session 当前目录；工作树的创建与进入交给宿主自己的 worktree 工具（会话进入后 `workingDirectory` 投影变化，面板自动跟随）。
 
-## 对话右侧的 Git 面板
+## 右侧栏的 Git 面板
 
-同一个面板以**对话右侧的一块面板**出现在宿主 Chat View 的 aside 槽位 `conversation.chat.aside`：
-`id` 是 `git-panel`，`order` 是 50，排在会话面板（`id` 为 `session-panel`、`order` 为 -10）之后。
-提交框、CHANGES 分组与分支图都在这一块里；点行打开的改动预览仍落在右侧栏的标签页。
+同一个面板以**右侧栏页面标签页**的形式注册，走官方扩展位，不需要对 DSH 安装目录打补丁：
 
-- **与会话面板互斥**：两块面板共用一个 aside 层，同一时间只显示一块。打开 Git 面板会先关闭会话面板；
-  打开会话面板会关闭 Git 面板。Git 面板默认关闭，因此新页面先显示会话面板；读者上次的选择分别记在两个
-  `localStorage` 键里（本插件是 `dsh-git-panel:aside`，`'on'` 显示、其余隐藏）。
-- **宿主要求**：宿主把 aside 声明成 `single`，只容一个占位；本插件通过 `sessionPanelFace` 服务确认宿主
-  提供了列表形状的 aside 与会话面板控制面（本地补丁改的是 `dsh-client-ui-chat` 与
-  `dsh-client-ui-session-panel` 的客户端包，不在本包里）。未打补丁的宿主上本插件照常加载，但不会出现
-  面板与页头开关。
-- **注册方式**：面板与页头开关都通过 `ctx.slots.inject(...)` 在各自槽位的声明生命周期里注册；插件不读取
-  宿主 DOM，也不向 `document.body` 写标记。
-- **开关**：页头的 Git 开关（会话面板开关右边）显示或隐藏这块面板。
-- **打开落点不变**：aside 不是标签页，面板从 `sidebarRight` 服务拿到 `openTab` / `openResource`，
-  所以改动预览与文件打开的结果和右侧栏一致；宿主没有这个服务时面板照常渲染，只是点行不打开任何东西。
-- **面板自己定位**：插件按宿主会话面板的同一套 aside 几何，把 `data-git-panel-aside` 容器固定在对话右侧
-  （宽度随 aside 栏宽在 300–360px 之间），不再依赖主题先提供列位置；面板占满右侧列的高度，输入区只在
-  左侧对话列里，不会再把面板底部压短。主题仍可用更具体的选择器覆盖宽度、卡片外观与右侧预留空间。
+- **注册方式**：`ctx.sidebarRightTabs.register` 注册页面类型：`id` 是 `@qzsy/dsh-git-panel/panel`，
+  `kind` 是 `git-panel`，`priority: 'extension'`，并带一条右侧栏引导页（guide）入口；页面主体注册在
+  keyed 的 `sidebar.right.pane.tab` 槽位，`key` 与 `id` 相同。
+- **页头入口**：会话页头在 `conversation.session.header.utilities` 列表里注册 `id: 'git-panel'`、
+  `order: -9` 的按钮（会话面板开关右侧）。点击通过 `ctx.sidebarRight.openTab('git-panel')` 在右侧栏打开
+  或聚焦面板；右侧栏自己的引导页/添加按钮也能打开它。
+- **标签页行为**：面板是右侧栏的普通页面标签页，遵守右侧栏的折叠、全屏、分栏、浮动和关闭规则；不再与
+  宿主会话面板争用 `conversation.chat.aside` 的单个占位。改动预览（`git-diff`）仍是另一个右侧栏标签页。
+- **打开落点不变**：面板在 `sidebar.right.pane.tab` 里拿到框架提供的 `useTabInfo`，所以改动预览与文件
+  打开的结果和右侧栏一致。
+- **宿主依赖**：`ui-sidebar-right` 提供的 `sidebarRightTabs`/`sidebarRight` 服务与会话页头的
+  `conversation.session.header.utilities` 槽位，均由 Web 组合默认提供。
 
 ## 结构
 
 ```
 lib/index.js             Host 半：一个鉴权路由 POST /api/git-panel
-lib/client.js            浏览器半：改动预览标签页 + 面板与预览页 + 内嵌文件图标
-                          + 改动行的行内动作与共享上下文菜单贡献 + 会话面板旁的 aside 面板
+lib/client.js            浏览器半：Git 面板与改动预览两个右侧栏页面类型 + 预览页 + 内嵌文件图标
+                          + 改动行的行内动作与共享上下文菜单贡献 + 页头入口
 scripts/build-file-icons.mjs  重新生成 lib/client.js 里的文件图标表
 test/                    host 侧真仓库行为测试 + client 侧注册契约测试
 THIRD_PARTY_NOTICES.md   VSCode Icons 的来源、授权与署名文本
@@ -136,8 +131,8 @@ node --test test/*.test.mjs
   分支列表与切换、linked worktree 各自独立的 status / index 与 worktree 列表、分支占用和 `branch-in-use`、
   undoCommit 退回归暂存区、stash 往返、非仓库目录答 `repo:false`、discard 在目录权限拒绝时给出 `permission-denied`、
   路由注册与错误信封。
-- `test/client.test.mjs`：用桩 loader 跑真实 `lib/client.js`，断言改动预览标签页的 id/kind/优先级、
-  效果注册数量、Chat aside 面板与页头开关的注册选项与开关偏好、改动行的行内动作顺序与上下文菜单计划（含「面板不在了就没有动作」）、
+- `test/client.test.mjs`：用桩 loader 跑真实 `lib/client.js`，断言 Git 面板与改动预览两个页面类型的 id/kind/优先级、
+  效果注册数量、右侧栏引导入口与页头入口的注册选项、改动行的行内动作顺序与上下文菜单计划（含「面板不在了就没有动作」）、
   菜单贡献的目标家族与图标座位、确认对话框（portal 到 document.body、标题/说明、独立目标路径行、默认取消、破坏性/非破坏性动作、文件计数与文案分支）、
   Claude 提交悬停卡片的元素顺序、统计、引用、短 hash 复制与复制失败状态、加载/失败/空改动状态与窗口内定位，以及纯函数
   （diff 解析、泳道布局、文件地址、占位符、相对时间本地化、工作树标签与分支占用决策）。
@@ -150,8 +145,8 @@ node --test test/*.test.mjs
 - 提交图按 `--date-order` 分页懒加载（每页 60 条，滚到底取下一页，不设总条数上限），不做节点动画；悬停卡片只负责预览，复制 hash 之外的提交动作仍进入改动标签页完成。
 - 上下文菜单依赖宿主的 `contextMenus` 服务；更老的 DSH 没有这个服务时行仍然可点、行内动作仍在，
   只是右键不弹菜单（不退回自绘菜单）。
-- 面板依赖宿主提供列表形状的 `conversation.chat.aside` 与 `sessionPanelFace` 服务；未打本地补丁的 DSH
-  上不会出现。右侧栏只保留改动预览标签页，不再有整块 Git 面板的标签页。
+- Git 面板与改动预览都占用右侧栏标签页（同一个右侧栏），不是 Chat aside 的第二块面板；右侧栏折叠时仍可
+  通过页头的 Git 入口重新打开。
 - 菜单里没有 Cursor 的「添加到 .gitignore」「在文件管理器中显示」：前者要新增一条写 `.gitignore` 的
   Host 动作，后者在 Web 端没有对应能力。
 - `network`（抓取/拉取/推送）依赖本机 git 的凭据配置；没有可用凭据时把 git 的 stderr 原样报出来。
