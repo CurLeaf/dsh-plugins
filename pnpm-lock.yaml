@@ -10,6 +10,8 @@ importers:
 
   packages/dsh-artifact-index: {}
 
+  packages/dsh-build-farm: {}
+
   packages/dsh-command-rea: {}
 
   packages/dsh-cursor-bridge: {}
@@ -27,6 +29,8 @@ importers:
         version: 18.3.1(react@18.3.1)
 
   packages/dsh-git-panel: {}
+
+  packages/dsh-image-retention: {}
 
   packages/dsh-lazy-mcp: {}
 
@@ -49,12 +53,6 @@ importers:
       react-dom:
         specifier: ^18.3.1
         version: 18.3.1(react@18.3.1)
-
-  packages/dsh-update-button:
-    devDependencies:
-      jsdom:
-        specifier: ^26.1.0
-        version: 26.1.0
 
 packages:
 
