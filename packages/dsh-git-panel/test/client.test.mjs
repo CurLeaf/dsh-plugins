@@ -66,6 +66,8 @@ function loadClient() {
 	const tabBodies = []
 	/** Header utilities, recorded by the stub slot runtime. */
 	const utilities = []
+	/** New-session header entries, recorded by the stub slot runtime. */
+	const blankActions = []
 	/** The browser preference store the panel writes to. */
 	const storage = new Map()
 	/** Right-Sidebar navigations the header entry forwards. */
@@ -143,6 +145,7 @@ function loadClient() {
 		register: (options, component) => {
 			if (options.name === 'sidebar.right.pane.tab') tabBodies.push({ ...options, component })
 			if (options.name === 'conversation.session.header.utilities') utilities.push({ ...options, component })
+			if (options.name === 'dsh-claude-style.blank-header.action') blankActions.push({ ...options, component })
 			return () => {}
 		},
 	}
@@ -172,7 +175,7 @@ function loadClient() {
 		},
 	}
 	plugin.apply(ctx)
-	return { plugin, registered, effects, menus, tabBodies, utilities, storage, sidebarCalls, portals, ctx }
+	return { plugin, registered, effects, menus, tabBodies, utilities, blankActions, storage, sidebarCalls, portals, ctx }
 }
 
 test('the client half injects the services it uses', () => {
@@ -237,6 +240,17 @@ test('the Git panel declares a right-Sidebar guide entry and a header entry', ()
 	assert.equal(entry.order, -9)
 	assert.equal(entry.locale, 'gitPanel')
 	assert.equal(typeof entry.component, 'function')
+})
+
+test('the Git switch also joins the style plugin new-session header seat', () => {
+	const { plugin, blankActions } = loadClient()
+	assert.equal(blankActions.length, 1)
+	const [entry] = blankActions
+	assert.equal(entry.name, 'dsh-claude-style.blank-header.action')
+	assert.equal(entry.id, 'git-panel')
+	assert.equal(entry.order, 20)
+	assert.equal(entry.locale, 'gitPanel')
+	assert.equal(entry.component, plugin.__test.GitPanelToggle)
 })
 
 test('the header entry opens the Git panel page', () => {

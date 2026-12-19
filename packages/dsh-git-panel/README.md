@@ -49,6 +49,9 @@
 - **页头入口**：会话页头在 `conversation.session.header.utilities` 列表里注册 `id: 'git-panel'`、
   `order: -9` 的按钮（会话面板开关右侧）。点击通过 `ctx.sidebarRight.openTab('git-panel')` 在右侧栏打开
   或聚焦面板；右侧栏自己的引导页/添加按钮也能打开它。
+- **空白新会话入口**：装了 `@qzsy/dsh-claude-style` 时，样式插件会在空白新会话页头提供一个
+  `dsh-claude-style.blank-header.action` 槽位；本插件把同一个 Git 按钮也注册进去，页面在第一条消息之前
+  也能从页头打开 Git 面板。没有样式插件时，该槽位不会被声明，这条注册保持等待。
 - **标签页行为**：面板是右侧栏的普通页面标签页，遵守右侧栏的折叠、全屏、分栏、浮动和关闭规则；不再与
   宿主会话面板争用 `conversation.chat.aside` 的单个占位。改动预览（`git-diff`）仍是另一个右侧栏标签页。
 - **打开落点不变**：面板在 `sidebar.right.pane.tab` 里拿到框架提供的 `useTabInfo`，所以改动预览与文件
