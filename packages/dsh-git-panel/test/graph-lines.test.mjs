@@ -172,10 +172,13 @@ test('布局：改动区 flex-1 + 可拖分隔条 + 定高分支图面板', () =
 	assert.match(src, /\.gp-panel \.gp-main\{[^}]*min-height:0/, '主栏自适应剩余高度')
 	assert.match(src, /\.gp-resizer\{[^}]*cursor:row-resize/, '分隔条可上下拖')
 	assert.match(src, /\.gp-graph-panel\{[^}]*flex:none/, '分支图面板不参与 flex 伸缩')
-	assert.match(src, /\.gp-root\.gp-panel\{[^}]*flex:1 1 auto/, '面板填满右侧栏标签页')
-	assert.match(src, /\.gp-root\{[^}]*height:100%/, '面板高度跟随右侧栏标签页')
-	assert.equal(src.includes('data-git-panel-aside'), false, '不再依赖被打补丁的对话 aside 槽位')
-	assert.equal(src.includes('sessionPanelFace'), false, '不再依赖本地宿主补丁服务')
+	assert.match(src, /\[data-git-panel-aside\]\{[^}]*position:absolute/, '面板自带对话右侧的定位')
+	assert.match(src, /\[data-git-panel-aside\]\{[^}]*--dsh-composer-height:0px/, '面板不再为输入区让出底部高度')
+	assert.match(
+		src,
+		/\[data-git-panel-aside\]\{[^}]*height:calc\(var\(--dsh-conversation-viewport-height,100dvh\) - 24px\)/,
+		'面板高度占满右侧',
+	)
 	assert.match(src, /DEFAULT_GRAPH_HEIGHT_RATIO = 0\.37/, '默认分支图高度按面板占比')
 	assert.match(
 		src,

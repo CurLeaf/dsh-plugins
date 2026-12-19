@@ -1,10 +1,10 @@
 /**
  * Browser half of `dsh-git-panel`.
  *
- * The Git panel is a page tab in the right Sidebar, modelled on the Source
- * Control panel of the local Cursor IDE: branch actions, changes groups,
- * commit box and the Source Control Graph in one card. `git-diff` is the
- * second page type here: a preview opened in its own right-Sidebar tab for one
+ * The Git panel is an occupant of the Chat View's aside list, modelled on the
+ * Source Control panel of the local Cursor IDE: branch actions, changes groups,
+ * commit box and the Source Control Graph in one card. `git-diff` is the second
+ * registration here: a preview page opened in a new right-Sidebar tab for one
  * file, all working tree changes, or one commit.
  *
  * Everything that runs git lives in the Host half behind `POST /api/git-panel`;
@@ -42,10 +42,10 @@ window.__ModuleLoader__.load({
 		const DIFF_ID = 'dsh-git-panel/diff'
 		/** Page kind of the diff preview. */
 		const DIFF_KIND = 'git-diff'
-		/** The Git panel's page type in the right Sidebar. */
-		const PANEL_ID = '@qzsy/dsh-git-panel/panel'
-		/** Page kind of the Git panel, named by `sidebarRight.openTab`. */
-		const PANEL_KIND = 'git-panel'
+		/** The retired right-Sidebar Git page; saved layouts may still carry it. */
+		const LEGACY_PANEL_ID = '@qzsy/dsh-git-panel/panel'
+		/** Page kind of that retired Git page. */
+		const LEGACY_PANEL_KIND = 'git-panel'
 		/**
 		 * Context-menu target family of one change row.
 		 *
@@ -169,13 +169,121 @@ window.__ModuleLoader__.load({
 		const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl'
 
 		/* ------------------------------------------------------------------ */
+		/* Chat aside panel preference                                        */
+		/* ------------------------------------------------------------------ */
+
+		/**
+		 * Whether the Git panel is the open panel of the Chat View's aside.
+		 *
+		 * The Git panel and the host's Session panel share one aside layer and
+		 * are mutually exclusive: opening either closes the other. The Git panel
+		 * starts closed, so a fresh page shows the Session panel, and its own
+		 * preference remembers the reader's last choice.
+		 */
+		const ASIDE_PREF_KEY = 'dsh-git-panel:aside'
+		/** Mounted panels waiting for the preference to change. */
+		const asideListeners = new Set()
+		/**
+		 * The host's Session panel face, provided by the local host patch beside
+		 * the list-shaped aside. Absent on a host without it, where the panel and
+		 * its switch are not registered.
+		 */
+		let sessionPanelFace
+
+		/** @returns {boolean} whether the Git panel is on. */
+		function asideEnabled() {
+			try {
+				return window.localStorage?.getItem(ASIDE_PREF_KEY) === 'on'
+			} catch {
+				// A storage that refuses reads (private mode) keeps the panel closed.
+				return false
+			}
+		}
+
+		/**
+		 * Turn the Git panel on or off and tell every mounted panel.
+		 * @param {boolean} on - the new preference.
+		 */
+		function setAsideEnabled(on) {
+			try {
+				window.localStorage?.setItem(ASIDE_PREF_KEY, on === true ? 'on' : 'off')
+			} catch {
+				// The live panel still flips; only the next reload forgets it.
+			}
+			for (const listener of asideListeners) listener()
+		}
+
+		/**
+		 * Re-render when the preference changes.
+		 *
+		 * `useSyncExternalStore` is the shorter spelling, but the panel's own
+		 * tests render through a stub React without that hook; `useState` plus a
+		 * subscription keeps that harness working.
+		 * @returns {boolean} whether the Git panel is on.
+		 */
+		function useAsideEnabled() {
+			const [enabled, setEnabled] = useState(asideEnabled)
+			useEffect(() => {
+				const listener = () => setEnabled(asideEnabled())
+				asideListeners.add(listener)
+				return () => {
+					asideListeners.delete(listener)
+				}
+			}, [])
+			return enabled
+		}
+
+		/**
+		 * Whether the host's Session panel is showing for one Session.
+		 *
+		 * The host states its visibility as the docking preference and one
+		 * overlay; with room in the gutter the panel docks while pinned, without
+		 * it the panel shows only as the Session's overlay. Reading that state
+		 * from the host's face keeps the plugin out of the host's DOM.
+		 * @param {string} sessionId - Session the aside belongs to.
+		 * @returns {boolean} whether the Session panel shows.
+		 */
+		function sessionPanelShown(sessionId) {
+			if (sessionPanelFace === undefined) return false
+			const visibility = sessionPanelFace.visibility.getSnapshot()
+			const dockable = sessionPanelFace.dockable.getSnapshot().get(sessionId)
+			return dockable === true ? visibility.pinned === true : visibility.overlay === sessionId
+		}
+
+		/**
+		 * Subscribe to the Session panel's visibility for one Session.
+		 * @param {string} sessionId - Session the aside belongs to.
+		 * @returns {boolean} whether the Session panel shows.
+		 */
+		function useSessionPanelShown(sessionId) {
+			const [shown, setShown] = useState(() => sessionPanelShown(sessionId))
+			useEffect(() => {
+				if (sessionPanelFace === undefined) return undefined
+				const sync = () => setShown(sessionPanelShown(sessionId))
+				sync()
+				const stopVisibility = sessionPanelFace.visibility.subscribe(sync)
+				const stopDockable = sessionPanelFace.dockable.subscribe(sync)
+				return () => {
+					stopVisibility()
+					stopDockable()
+				}
+			}, [sessionId])
+			return shown
+		}
+
+		/** Open the Git panel, closing the Session panel first so the two never show together. */
+		function openAside() {
+			sessionPanelFace?.hide()
+			setAsideEnabled(true)
+		}
+
+		/* ------------------------------------------------------------------ */
 		/* Copy                                                               */
 		/* ------------------------------------------------------------------ */
 
 		const zh = {
 			'panel.title': 'Git',
-			'panel.toggle': '打开 Git 面板',
-			'panel.description': '工作区改动、暂存、提交与提交图',
+			'panel.toggle': '显示 Git 面板',
 			'diff.type.label': '改动预览',
 			'diff.title': '改动',
 			'diff.title.path': '{path} · 改动',
@@ -360,8 +468,7 @@ window.__ModuleLoader__.load({
 
 		const en = {
 			'panel.title': 'Git',
-			'panel.toggle': 'Open Git panel',
-			'panel.description': 'Workspace changes, staging, commits, and the commit graph',
+			'panel.toggle': 'Show Git panel',
 			'diff.type.label': 'Change preview',
 			'diff.title': 'Changes',
 			'diff.title.path': '{path} · changes',
@@ -1234,14 +1341,49 @@ body[data-dsh-claude-motion="reduced"] .gp-confirm-scrim,body[data-dsh-claude-mo
 @keyframes gp-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes gp-fade{from{opacity:0}to{opacity:1}}
 
-/* --- The panel frame: fills the right-Sidebar tab body --------------------- */
-/* The page is hosted by the right Sidebar's tab body, a full-height flex
-   column; the panel takes the remaining height and owns its scrollports. */
+/* --- The panel frame: a quiet right column with a responsive two-track body -- */
+/* The panel keeps the side-column geometry of the host's Session panel even
+   when the active theme knows nothing about this plugin's aside occupant. It
+   owns the whole column height; the composer stays in the conversation column
+   and never shortens the panel. A theme with a more specific rule still decides
+   the final card, width and look. */
+[data-git-panel-aside]{
+  position:absolute;
+  top:12px;
+  right:var(--panel-edge,8px);
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:column;
+  /* The panel owns the whole end column, so it reserves no composer band. */
+  --dsh-composer-height:0px;
+  width:clamp(
+    var(--panel-min-width,300px),
+    calc(var(--dsh-chat-aside-gutter,0px) - var(--panel-clear,40px) - var(--panel-edge,8px)),
+    360px
+  );
+  height:calc(var(--dsh-conversation-viewport-height,100dvh) - 24px);
+  padding:0 6px 8px;
+  overflow:hidden;
+  border:.5px solid var(--dsw-alias-border-l2,transparent);
+  border-radius:var(--dsw-radius-lg,12px);
+  background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base));
+  box-shadow:var(--dsw-elevation-panel,none);
+  pointer-events:auto;
+  overscroll-behavior:contain;
+}
+/* The Claude skin pads the Git card on all four sides; the top edge belongs to
+   the commit field now, so the field meets the card border without a gap. */
+html body[data-dsh-claude-style] [data-chat-aside] [data-git-panel-aside]{
+  padding-top:0;
+}
 .gp-root.gp-panel{
   box-sizing:border-box;
   flex:1 1 auto;
   min-height:0;
   padding:0 12px 10px;
+}
+[data-git-panel-aside] .gp-panel{
+  padding:0 4px 6px;
 }
 .gp-panel .gp-layout{
   flex:1 1 auto;
@@ -4521,34 +4663,77 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 		/* ------------------------------------------------------------------ */
 
 		/**
-		 * The Git panel as a page tab in the right Sidebar.
+		 * Gives the panel a tab face in the Chat View's aside list.
 		 *
-		 * The tab body receives the framework's `useTabInfo`, so the panel can
-		 * open diffs and files in the same right-Sidebar session it lives in.
-		 * @param {object} props - session-scoped tab props.
-		 * @returns {object} the panel, contained by its tab boundary.
+		 * An aside occupant is not a tab, so there is no tab record to read the
+		 * actions from: opening a diff or a file forwards to the right Sidebar
+		 * service, which is where this product keeps tabs. A build without that
+		 * service answers with a tab that has no actions, and the panel keeps its
+		 * rows clickable but stops opening anything.
+		 * @returns {Function} the panel's `useTabInfo` prop.
 		 */
-		function GitPanelTab(props) {
-			const t = props.t ?? ((key) => key)
-			if (typeof props.useSessions !== 'function' || typeof props.useTabInfo !== 'function') {
-				return h('div', { className: 'gp-root' }, h('div', { className: 'gp-note' }, t('empty.noSession')))
-			}
-			return h(TabBoundary, { t }, h(GitPanelView, props))
-		}
-
-		/** Open or focus the Git panel page in the right Sidebar. */
-		function openGitPanel() {
-			const sidebar = pluginCtx?.sidebarRight ?? pluginCtx?.get?.('sidebarRight')
-			sidebar?.openTab?.(PANEL_KIND)
+		function useAsideTabInfo() {
+			return useCallback(() => {
+				const sidebar = pluginCtx?.get?.('sidebarRight')
+				if (sidebar === undefined) return { tab: {} }
+				return {
+					tab: {
+						actions: {
+							openTab: (kind, options) => sidebar.openTab(kind, options),
+							openResource: (address, options) => sidebar.openResource(address, options),
+						},
+					},
+				}
+			}, [])
 		}
 
 		/**
-		 * The Session header entry for the Git panel: one plate beside the Session
-		 * panel's own switch, opening the Git panel in the right Sidebar.
+		 * The Git panel as an occupant of the Chat View's aside list.
+		 *
+		 * The Git panel and the Session panel are mutually exclusive: when the
+		 * Session panel opens, the Git panel yields its preference and stops
+		 * showing; opening the Git panel closes the Session panel through the
+		 * host's face. The registration stays in place either way.
+		 * @param {object} props - session-scoped aside props.
+		 * @returns {object | null} the panel, or null while it is off.
+		 */
+		function GitPanelAside(props) {
+			const enabled = useAsideEnabled()
+			const sessionShown = useSessionPanelShown(props.sessionId)
+			const useTabInfo = useAsideTabInfo()
+			useEffect(() => {
+				if (sessionShown && asideEnabled()) setAsideEnabled(false)
+			}, [sessionShown])
+			if (!enabled || sessionShown) return null
+			return h('div', { 'data-git-panel-aside': '' }, h(GitPanelView, { ...props, useTabInfo }))
+		}
+
+		/**
+		 * Close a Git panel tab left over from the retired right-Sidebar page.
+		 * A saved right-Sidebar layout can still carry the old page type; closing
+		 * it on restore keeps the panel in the Chat aside from then on.
+		 * @param {object} props - session-scoped tab props.
+		 * @returns {null} the tab closes itself.
+		 */
+		function LegacyGitPanelTab(props) {
+			const tab = typeof props.useTabInfo === 'function' ? props.useTabInfo().tab : undefined
+			const close = tab?.actions?.close
+			useEffect(() => {
+				if (typeof close === 'function') close()
+			}, [])
+			return null
+		}
+
+		/**
+		 * The header switch of the Git panel: one plate beside the Session
+		 * panel's own switch, pressed while the Git panel shows.
 		 * @param {object} props - session-scoped utility props.
 		 * @returns {object} the button.
 		 */
 		function GitPanelToggle(props) {
+			const enabled = useAsideEnabled()
+			const sessionShown = useSessionPanelShown(props.sessionId)
+			const open = enabled && !sessionShown
 			const t = props.t ?? ((key) => key)
 			return h(
 				'button',
@@ -4556,9 +4741,13 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 					type: 'button',
 					className: 'gp-toggle',
 					'data-git-panel-toggle': '',
+					'aria-pressed': open,
 					'aria-label': t('panel.toggle'),
 					title: t('panel.toggle'),
-					onClick: () => openGitPanel(),
+					onClick: () => {
+						if (open) setAsideEnabled(false)
+						else openAside()
+					},
 				},
 				h(BranchIcon, { size: 16 }),
 			)
@@ -6764,74 +6953,68 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				'git-panel: diff title',
 			)
 
+			/*
+			 * The right-Sidebar Git page was retired when the panel returned to
+			 * the Chat aside. Saved right-Sidebar layouts may still contain its
+			 * tabs; keep the type and body registered only so those tabs can
+			 * close themselves instead of showing an unavailable page.
+			 */
 			ctx.effect(
 				() =>
 					ctx.sidebarRightTabs.register({
-						id: PANEL_ID,
-						kind: PANEL_KIND,
+						id: LEGACY_PANEL_ID,
+						kind: LEGACY_PANEL_KIND,
 						priority: 'extension',
 						title: () => t('panel.title'),
-						guide: [
-							{
-								id: 'git-panel',
-								order: 20,
-								title: () => t('panel.title'),
-								description: () => t('panel.description'),
-								icon: BranchIcon,
-							},
-						],
 					}),
-				'git-panel: panel type',
+				'git-panel: legacy tab type',
 			)
-
 			ctx.effect(
 				() =>
 					ctx.slots.inject('sidebar.right.pane.tab', () =>
 						ctx.slots.register(
 							{
 								name: 'sidebar.right.pane.tab',
-								key: PANEL_ID,
+								key: LEGACY_PANEL_ID,
 								locale: NS,
 								inject: (sessionId) => ({ sessionId, t }),
 							},
-							GitPanelTab,
+							LegacyGitPanelTab,
 						),
 					),
-				'git-panel: panel body',
+				'git-panel: legacy tab body',
 			)
 
-			ctx.effect(
-				() =>
-					ctx.slots.inject('conversation.session.header.utilities', () =>
-						ctx.slots.register(
-							{
-								name: 'conversation.session.header.utilities',
-								id: 'git-panel',
-								order: -9,
-								locale: NS,
-								inject: (sessionId) => ({ sessionId, t }),
-							},
+			/*
+			 * The Git panel and its header switch exist only on a host that offers
+			 * the session panel face: the local host patch adds that service beside
+			 * the list-shaped aside. Both registrations live inside their slots'
+			 * declaration lifetimes, so a collapsing declaration removes them and
+			 * its return reinstalls them.
+			 */
+			ctx.inject(['slots', 'sessionPanelFace'], (scope) => {
+				const face = scope.sessionPanelFace
+				sessionPanelFace = face
+				scope.effect(() => {
+					const stopPanel = scope.slots.inject('conversation.chat.aside', () =>
+						scope.slots.register(
+							{ name: 'conversation.chat.aside', id: 'git-panel', order: 50, locale: NS },
+							GitPanelAside,
+						),
+					)
+					const stopSwitch = scope.slots.inject('conversation.session.header.utilities', () =>
+						scope.slots.register(
+							{ name: 'conversation.session.header.utilities', id: 'git-panel', order: -9, locale: NS },
 							GitPanelToggle,
 						),
-					),
-				'git-panel: header entry',
-			)
-
-			ctx.effect(
-				() =>
-					ctx.slots.inject('dsh-claude-style.blank-header.action', () =>
-						ctx.slots.register(
-							{
-								name: 'dsh-claude-style.blank-header.action',
-								id: 'git-panel',
-								order: 20,
-								locale: NS,
-							},
-							GitPanelToggle,
-						),
-					),
-				'git-panel: blank header entry',
-			)
+					)
+					return () => {
+						stopSwitch()
+						stopPanel()
+						if (sessionPanelFace === face) sessionPanelFace = undefined
+					}
+				}, 'git-panel: aside panel and switch')
+			})
 		}
 
 		/* @file-icons:start — generated by scripts/build-file-icons.mjs from
@@ -7325,14 +7508,18 @@ body:not([data-ds-dark-theme]) .gp-ftype .gp-ftype-light{
 				absoluteTime,
 				splitPath,
 				fileAddress,
-				PANEL_ID,
-				PANEL_KIND,
-				GitPanelTab,
+				LEGACY_PANEL_ID,
+				LEGACY_PANEL_KIND,
+				GitPanelAside,
+				LegacyGitPanelTab,
 				GitPanelToggle,
 				GitPanelView,
 				ConfirmDialog,
 				attachPanelRuntime,
-				openGitPanel,
+				asideEnabled,
+				setAsideEnabled,
+				openAside,
+				sessionPanelShown,
 				DiffSkeleton,
 				DiffBody,
 				DiffTitleView,

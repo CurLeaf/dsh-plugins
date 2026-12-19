@@ -56,21 +56,65 @@ function stubReact() {
 
 /**
  * Load the client bundle through a stub module loader.
- * @returns {object} the plugin export, the page types it registered, the
- *   right-Sidebar tab bodies, the header utilities, and the stubs it read
- *   from.
+ * @returns {object} the plugin export, the tab-type definitions it registered,
+ *   the Chat aside panel it registered, and the stubs it read them from.
  */
-function loadClient() {
+function createSessionFace(initial = {}) {
+	const state = {
+		pinned: initial.pinned === true,
+		overlay: initial.overlay ?? null,
+		dockable: new Map(initial.dockable ?? []),
+	}
+	const listeners = new Set()
+	const notify = () => {
+		for (const listener of listeners) listener()
+	}
+	const subscribe = (listener) => {
+		listeners.add(listener)
+		return () => {
+			listeners.delete(listener)
+		}
+	}
+	const face = {
+		visibility: { getSnapshot: () => ({ pinned: state.pinned, overlay: state.overlay }), subscribe },
+		dockable: { getSnapshot: () => state.dockable, subscribe },
+		hideCalls: 0,
+		hide() {
+			face.hideCalls += 1
+			state.pinned = false
+			state.overlay = null
+			notify()
+		},
+		/** Test helper: set the host's visibility state and tell its subscribers. */
+		set(next) {
+			if (next.pinned !== undefined) state.pinned = next.pinned
+			if (next.overlay !== undefined) state.overlay = next.overlay
+			if (next.dockable !== undefined) state.dockable = new Map(next.dockable)
+			notify()
+		},
+	}
+	return face
+}
+
+/**
+ * Load the client bundle through a stub module loader.
+ * @returns {object} the plugin export, the tab-type definitions it registered,
+ *   the Chat aside panel it registered, the Session panel face and the stubs it
+ *   read them from.
+ */
+function loadClient(options = {}) {
+	/** The Session panel face the host offers; null models a host without it. */
+	const face = options.sessionPanel === false ? null : createSessionFace(options.sessionPanel ?? {})
 	const registered = []
-	/** Right-Sidebar tab bodies, recorded by the stub slot runtime. */
-	const tabBodies = []
+	/** Chat aside entries, recorded by the stub slot runtime. */
+	const sections = []
 	/** Header utilities, recorded by the stub slot runtime. */
 	const utilities = []
-	/** New-session header entries, recorded by the stub slot runtime. */
-	const blankActions = []
-	/** The browser preference store the panel writes to. */
+	/** Right-Sidebar tab bodies and titles, recorded by the stub slot runtime. */
+	const tabBodies = []
+	/** The browser preference store the panel switch writes to. */
 	const storage = new Map()
-	/** Right-Sidebar navigations the header entry forwards. */
+	/** Sidebar navigations the panel's tab adapter forwards. */
 	const sidebarCalls = []
 	const effects = []
 	/** Menu contributions the plugin registers with the shared context menu. */
@@ -143,9 +187,11 @@ function loadClient() {
 			return () => {}
 		},
 		register: (options, component) => {
-			if (options.name === 'sidebar.right.pane.tab') tabBodies.push({ ...options, component })
+			if (options.name === 'conversation.chat.aside') sections.push({ ...options, component })
 			if (options.name === 'conversation.session.header.utilities') utilities.push({ ...options, component })
-			if (options.name === 'dsh-claude-style.blank-header.action') blankActions.push({ ...options, component })
+			if (options.name === 'sidebar.right.pane.tab' || options.name === 'sidebar.right.pane.tab.title') {
+				tabBodies.push({ ...options, component })
+			}
 			return () => {}
 		},
 	}
@@ -157,25 +203,39 @@ function loadClient() {
 		effect: (factory) => {
 			effects.push(factory())
 		},
-		slots,
+		inject: (names, callback) => {
+			if (names.includes('sessionPanelFace') && face !== null) {
+				callback({
+					slots,
+					sessionPanelFace: face,
+					effect: (factory) => {
+						effects.push(factory())
+					},
+					get: (name) => (name === 'sessionPanelFace' ? face : ctx.get(name)),
+				})
+			}
+			return () => {}
+		},
 		sidebarRightTabs: {
 			register: (definition) => {
 				registered.push(definition)
 				return () => {}
 			},
 		},
-		sidebarRight: {
-			openTab: (kind, options) => sidebarCalls.push(['openTab', kind, options]),
-			openResource: (address, options) => sidebarCalls.push(['openResource', address, options]),
-		},
+		slots,
 		get: (name) => {
 			if (name === 'contextMenus') return { register: (input) => { menus.push(input); return () => {} } }
-			if (name === 'sidebarRight') return ctx.sidebarRight
+			if (name === 'sidebarRight') {
+				return {
+					openTab: (kind, options) => sidebarCalls.push(['openTab', kind, options]),
+					openResource: (address, options) => sidebarCalls.push(['openResource', address, options]),
+				}
+			}
 			return undefined
 		},
 	}
 	plugin.apply(ctx)
-	return { plugin, registered, effects, menus, tabBodies, utilities, blankActions, storage, sidebarCalls, portals, ctx }
+	return { plugin, registered, effects, menus, sections, utilities, tabBodies, storage, sidebarCalls, portals, face, ctx }
 }
 
 test('the client half injects the services it uses', () => {
@@ -186,21 +246,24 @@ test('the client half injects the services it uses', () => {
 	}
 })
 
-test('it registers the diff and Git panel page types', () => {
-	const { registered } = loadClient()
+test('it registers the diff page type and only a self-closing retired Git page', () => {
+	const { plugin, registered, tabBodies } = loadClient()
 	const kinds = registered.map((definition) => definition.kind).sort()
+	// The full panel lives in the Chat aside; the Sidebar only hosts previews
+	// and the self-closing page that retires tabs saved by the 0.5 line.
 	assert.deepEqual(JSON.parse(JSON.stringify(kinds)), ['git-diff', 'git-panel'])
 
 	const diff = registered.find((definition) => definition.kind === 'git-diff')
 	assert.equal(diff.multiple, true, 'each diff needs its own tab')
 	assert.equal(diff.handle, undefined)
 
-	const panel = registered.find((definition) => definition.kind === 'git-panel')
-	assert.equal(panel.id, '@qzsy/dsh-git-panel/panel')
-	assert.equal(panel.priority, 'extension')
-	assert.equal(panel.multiple, undefined, 'one Git panel page per pane')
-	assert.equal(typeof panel.title, 'function')
-	assert.equal(panel.title(''), 'panel.title')
+	const legacy = registered.find((definition) => definition.kind === 'git-panel')
+	assert.equal(legacy.id, plugin.__test.LEGACY_PANEL_ID)
+	assert.equal(legacy.priority, 'extension')
+	assert.equal(legacy.guide, undefined, 'the retired page has no discoverable entry')
+	const bodies = tabBodies.filter((item) => item.name === 'sidebar.right.pane.tab')
+	assert.equal(bodies.length, 2, 'diff and retired Git bodies')
+	assert.equal(bodies.find((item) => item.key === legacy.id)?.component, plugin.__test.LegacyGitPanelTab)
 })
 
 test('apply is idempotent per effect and returns no throwing registration', () => {
@@ -209,29 +272,23 @@ test('apply is idempotent per effect and returns no throwing registration', () =
 	for (const value of effects) assert.ok(value === undefined || typeof value === 'function')
 })
 
-test('the Git panel declares a right-Sidebar guide entry and a header entry', () => {
-	const { plugin, registered, tabBodies, utilities } = loadClient()
-	const panel = registered.find((definition) => definition.kind === 'git-panel')
-	assert.equal(panel.guide.length, 1, 'one guide entry, however many panels mount')
-	const [guide] = panel.guide
-	assert.equal(guide.id, 'git-panel')
-	assert.equal(guide.order, 20)
-	assert.equal(guide.title(), 'panel.title')
-	assert.equal(guide.description(), 'panel.description')
-	assert.equal(typeof guide.icon, 'function')
+test('the panel also registers beside the session panel in the Chat aside', () => {
+	const { plugin, sections } = loadClient()
+	assert.equal(sections.length, 1, 'one section, however many panels mount')
+	const [entry] = sections
+	assert.equal(entry.name, 'conversation.chat.aside')
+	assert.equal(entry.id, 'git-panel')
+	// Order 50 places the panel after the session panel (order -10) in the
+	// host's list; both stand in the same end gutter.
+	assert.equal(entry.order, 50)
+	assert.equal(entry.locale, 'gitPanel')
+	assert.equal(typeof entry.component, 'function')
+	assert.equal(plugin.__test.messages.zh['panel.toggle'], '显示 Git 面板')
+	assert.equal(plugin.__test.messages.en['panel.toggle'], 'Show Git panel')
+})
 
-	assert.equal(plugin.__test.messages.zh['panel.toggle'], '打开 Git 面板')
-	assert.equal(plugin.__test.messages.en['panel.toggle'], 'Open Git panel')
-
-	assert.equal(tabBodies.length, 2, 'diff preview and Git panel bodies register once each')
-	const body = tabBodies.find((item) => item.key === '@qzsy/dsh-git-panel/panel')
-	assert.ok(body !== undefined, 'the Git panel body registers under its page id')
-	assert.equal(body.name, 'sidebar.right.pane.tab')
-	assert.equal(body.key, '@qzsy/dsh-git-panel/panel')
-	assert.equal(body.locale, 'gitPanel')
-	assert.equal(typeof body.component, 'function')
-	assert.equal(plugin.__test.GitPanelTab, body.component)
-
+test('the header carries its own switch for the Git panel', () => {
+	const { plugin, utilities, face } = loadClient()
 	assert.equal(utilities.length, 1, 'one utility, however many panels mount')
 	const [entry] = utilities
 	assert.equal(entry.name, 'conversation.session.header.utilities')
@@ -240,30 +297,104 @@ test('the Git panel declares a right-Sidebar guide entry and a header entry', ()
 	assert.equal(entry.order, -9)
 	assert.equal(entry.locale, 'gitPanel')
 	assert.equal(typeof entry.component, 'function')
+
+	const { GitPanelToggle, asideEnabled, setAsideEnabled } = plugin.__test
+	setAsideEnabled(true)
+	face.set({ pinned: false, overlay: null, dockable: [['session-1', true]] })
+	const open = GitPanelToggle({ t: (key) => key, sessionId: 'session-1' })
+	assert.equal(open.type, 'button')
+	assert.equal(open.props['data-git-panel-toggle'], '')
+	assert.equal(open.props['aria-pressed'], true)
+	open.props.onClick()
+	assert.equal(asideEnabled(), false, 'the switch hides the Git panel')
+
+	// Opening the Git panel closes the Session panel through the host face.
+	face.set({ pinned: true })
+	const closed = GitPanelToggle({ t: (key) => key, sessionId: 'session-1' })
+	assert.equal(closed.props['aria-pressed'], false, 'the Session panel owns the aside while shown')
+	const hides = face.hideCalls
+	closed.props.onClick()
+	assert.equal(face.hideCalls, hides + 1, 'the Git switch closes the Session panel')
+	assert.equal(asideEnabled(), true)
 })
 
-test('the Git switch also joins the style plugin new-session header seat', () => {
-	const { plugin, blankActions } = loadClient()
-	assert.equal(blankActions.length, 1)
-	const [entry] = blankActions
-	assert.equal(entry.name, 'dsh-claude-style.blank-header.action')
-	assert.equal(entry.id, 'git-panel')
-	assert.equal(entry.order, 20)
-	assert.equal(entry.locale, 'gitPanel')
-	assert.equal(entry.component, plugin.__test.GitPanelToggle)
+test('a host without the session panel face gets no panel and no switch', () => {
+	const { plugin, sections, utilities } = loadClient({ sessionPanel: false })
+	assert.equal(plugin.name, 'git-panel', 'the plugin still applies')
+	assert.equal(sections.length, 0, 'no aside occupant without the host face')
+	assert.equal(utilities.length, 0, 'no switch without a panel to show')
 })
 
-test('the header entry opens the Git panel page', () => {
-	const { plugin, sidebarCalls } = loadClient()
-	const { GitPanelToggle } = plugin.__test
-	const toggle = GitPanelToggle({ t: (key) => key })
-	assert.equal(toggle.type, 'button')
-	assert.equal(toggle.props['data-git-panel-toggle'], '')
-	assert.equal(toggle.props['aria-pressed'], undefined)
-	toggle.props.onClick()
-	assert.equal(sidebarCalls.length, 1)
-	assert.equal(sidebarCalls[0][0], 'openTab')
-	assert.equal(sidebarCalls[0][1], 'git-panel')
+test('the two aside panels are mutually exclusive', () => {
+	const { plugin, face } = loadClient({ sessionPanel: { pinned: true, dockable: [['session-1', true]] } })
+	const { GitPanelAside, GitPanelToggle, openAside, setAsideEnabled, asideEnabled, sessionPanelShown } = plugin.__test
+
+	assert.equal(sessionPanelShown('session-1'), true, 'the docked Session panel is shown while pinned')
+	assert.equal(sessionPanelShown('session-2'), false, 'another Session has no docked panel')
+	assert.equal(GitPanelToggle({ t: (key) => key, sessionId: 'session-1' }).props['aria-pressed'], false)
+	assert.equal(GitPanelAside({ t: (key) => key, sessionId: 'session-1' }), null, 'the Git panel stays out while the Session panel shows')
+
+	// Opening the Git panel hides the Session panel and turns the Git panel on.
+	openAside()
+	assert.equal(face.hideCalls, 1)
+	assert.equal(asideEnabled(), true)
+	assert.equal(sessionPanelShown('session-1'), false)
+	assert.equal(GitPanelAside({ t: (key) => key, sessionId: 'session-1' }).type, 'div')
+
+	// The Session panel opening again takes the aside back.
+	setAsideEnabled(true)
+	face.set({ pinned: true })
+	assert.equal(sessionPanelShown('session-1'), true)
+	assert.equal(GitPanelAside({ t: (key) => key, sessionId: 'session-1' }), null)
+
+	// Without room to dock, the Session panel shows only as the Session's overlay.
+	face.set({ pinned: false, dockable: [['session-1', false]], overlay: 'session-1' })
+	assert.equal(sessionPanelShown('session-1'), true, 'the overlay counts as shown')
+	face.set({ pinned: false, dockable: [['session-1', false]], overlay: null })
+	assert.equal(sessionPanelShown('session-1'), false)
+})
+
+test('the aside panel forwards file and diff navigation to the right Sidebar', () => {
+	const { plugin, sidebarCalls, ctx, face } = loadClient()
+	const { GitPanelAside, setAsideEnabled } = plugin.__test
+	setAsideEnabled(true)
+	face.set({ pinned: false, overlay: null, dockable: [['session-1', true]] })
+	const panel = GitPanelAside({ t: (key) => key, sessionId: 'session-1' })
+	assert.ok(panel !== null, 'the panel renders while the Session panel is closed')
+	assert.equal(panel.type, 'div')
+	assert.equal(panel.props['data-git-panel-aside'], '')
+	const useTabInfo = panel.children[0].props.useTabInfo
+	assert.equal(typeof useTabInfo, 'function', 'the panel reads its tab through the adapter')
+
+	const tabInfo = useTabInfo()
+	tabInfo.tab.actions.openTab('git-diff', { params: { path: 'a.js' } })
+	tabInfo.tab.actions.openResource('dsh-resource://file/session/session-1/a.js', {})
+	assert.deepEqual(plain(sidebarCalls), [
+		['openTab', 'git-diff', { params: { path: 'a.js' } }],
+		['openResource', 'dsh-resource://file/session/session-1/a.js', {}],
+	])
+
+	// A build without the Sidebar service still renders the panel; it just has
+	// no tab to open into.
+	ctx.get = undefined
+	assert.deepEqual(plain(useTabInfo()), { tab: {} })
+})
+
+test('the Git panel switch is a browser preference, off by default', () => {
+	const { plugin, storage } = loadClient()
+	const { asideEnabled, setAsideEnabled, GitPanelAside } = plugin.__test
+	assert.equal(asideEnabled(), false, 'the Session panel owns the aside at first')
+	assert.equal(GitPanelAside({ t: (key) => key, sessionId: 'session-1' }), null, 'a closed panel renders nothing')
+
+	setAsideEnabled(true)
+	assert.equal(asideEnabled(), true)
+	assert.equal(storage.get('dsh-git-panel:aside'), 'on')
+	assert.equal(GitPanelAside({ t: (key) => key, sessionId: 'session-1' }).type, 'div', 'the aside renders the panel')
+
+	setAsideEnabled(false)
+	assert.equal(asideEnabled(), false)
+	assert.equal(storage.get('dsh-git-panel:aside'), 'off')
+	assert.equal(GitPanelAside({ t: (key) => key, sessionId: 'session-1' }), null, 'a hidden panel renders nothing')
 })
 
 test('two mounts of one Session resolve their own context menu actions', () => {

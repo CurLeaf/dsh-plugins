@@ -1,7 +1,7 @@
 {
   "name": "@qzsy/dsh-git-panel",
-  "version": "0.5.1",
-  "description": "A Git panel in the right Sidebar: workspace changes, a commit box, stage/discard, a diff preview tab, and a commit graph — modelled on the Git module of the local Cursor IDE.",
+  "version": "0.6.0",
+  "description": "A floating Git panel in the Chat View's aside beside the session panel: workspace changes, a commit box, stage/discard, a diff preview tab, and a commit graph — modelled on the Git module of the local Cursor IDE.",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -17,8 +17,10 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-context-menu",
+        "@deepseek-ai/dsh-client-ui-session-panel",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-locale"
       ]
@@ -26,6 +28,7 @@
   },
   "files": [
     "lib",
+    "scripts/patch-host.mjs",
     "cordis.patch.yml",
     "README.md",
     "THIRD_PARTY_NOTICES.md",
@@ -36,7 +39,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "icons": "node scripts/build-file-icons.mjs"
+    "icons": "node scripts/build-file-icons.mjs",
+    "patch-host": "node scripts/patch-host.mjs"
   },
   "license": "MIT",
   "author": "curleaf",
